@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error('Error fetching chats:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch chats' },
+      { success: false, error: 'Failed to fetch chats' },
       { status: 500 }
     )
   }

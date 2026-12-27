@@ -11,7 +11,7 @@
  *               or when the user logs out.
  */
 
-const DASHBOARD_KEY = 'creator:dashboard'
+const DASHBOARD_KEY = 'creator:dashboard:v2'
 const USERNAME_KEY  = 'creator:username'
 const TTL_MS = 30 * 1000   // 30 seconds
 

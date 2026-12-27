@@ -79,7 +79,7 @@ export default function DashboardClient() {
     <div className="min-h-screen bg-background">
       <CreatorNav />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="mx-auto max-w-[96rem] px-3 sm:px-6 py-5">
         {loading && (
           <div className="flex items-center justify-center py-32">
             <Loader2 className="w-7 h-7 animate-spin text-muted-foreground" />

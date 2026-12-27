@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('[chat/seen] Error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to mark messages as seen' },
+      { success: false, error: 'Failed to mark messages as seen' },
       { status: 500 }
     )
   }

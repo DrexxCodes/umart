@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error('[resolve-account] Error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to resolve account' },
+      { success: false, error: 'Failed to resolve account' },
       { status: 500 }
     )
   }

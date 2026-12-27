@@ -102,9 +102,10 @@ export default function SignupClient() {
       const newUid = userCredential.user.uid
 
       // 2. Create Firestore user profile
+      const signupToken = await userCredential.user.getIdToken()
       const profileRes = await fetch('/api/users', {
         method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signupToken}` },
         body: JSON.stringify({
           uid:      newUid,
           username: formData.username,
@@ -143,7 +144,8 @@ export default function SignupClient() {
         // Fire-and-forget — don't block signup on this
         fetch('/api/referrals?action=track', {
           method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          keepalive: true,
           body: JSON.stringify({
             refrId:   code,
             userId:   newUid,

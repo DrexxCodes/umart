@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to confirm value received',
+        error: 'Failed to confirm value received',
       },
       { status: 500 }
     )

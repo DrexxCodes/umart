@@ -3,10 +3,13 @@ import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { randomUUID } from 'crypto'
+import { effectiveFloor } from '@/lib/ai/negotiation'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`${req.nextUrl.pathname}:${ip}`, { limit: 30, windowSeconds: 60 })
+  const rl = await rateLimit(`${req.nextUrl.pathname}:${ip}`, { limit: 30, windowSeconds: 60 })
   if (!rl.success) return NextResponse.json({ success: false, error: "Too many requests." }, { status: 429 })
   try {
     const authHeader = req.headers.get('authorization')
@@ -30,6 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = decodedToken.uid
+    after(() => invalidate(NS.products, NS.categories, NS.dashboard(userId)))
     const body = await req.json()
 
     const {
@@ -56,6 +60,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (!(Number(price) > 0) || Number(price) > 1e9) {
+      return NextResponse.json({ success: false, error: 'Price must be a positive amount' }, { status: 400 })
+    }
+    if (String(category).includes('/') || String(subCategory ?? '').includes('/')) {
+      return NextResponse.json({ success: false, error: 'Invalid category' }, { status: 400 })
+    }
+
     const productId = `prod_${randomUUID()}`
     const title = model ? `${brand} ${model}` : brand
 
@@ -63,16 +74,13 @@ export async function POST(req: NextRequest) {
     let sanitizedAiConfig: any = null
     if (aiConfig && typeof aiConfig === 'object') {
       const parsedPrice = parseFloat(price)
-      const floorVal = typeof aiConfig.priceFloor === 'number' ? aiConfig.priceFloor : null
       sanitizedAiConfig = {
         enabled: aiConfig.enabled === true,
         tone: ['friendly', 'professional', 'playful', 'firm'].includes(aiConfig.tone)
           ? aiConfig.tone
           : 'friendly',
-        priceFloor:
-          floorVal !== null && floorVal >= 0 && floorVal <= parsedPrice
-            ? floorVal
-            : Math.round(parsedPrice * 0.75),
+        // 0 / blank / invalid → 75% of price, never "accept anything"
+        priceFloor: effectiveFloor(parsedPrice, aiConfig.priceFloor),
         faqs: Array.isArray(aiConfig.faqs)
           ? aiConfig.faqs
               .filter(
@@ -187,7 +195,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Error creating product:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to create product' },
+      { success: false, error: 'Failed to create product' },
       { status: 500 }
     )
   }
@@ -221,7 +229,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, data: products }, { status: 200 })
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch products' },
+      { success: false, error: 'Failed to fetch products' },
       { status: 500 }
     )
   }

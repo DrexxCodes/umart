@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Report submission error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to submit report' },
+      { success: false, error: 'Failed to submit report' },
       { status: 500 }
     )
   }

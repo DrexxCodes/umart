@@ -11,7 +11,7 @@ interface TransactionRef {
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`transactions:${ip}`, { limit: 60, windowSeconds: 60 })
+  const rl = await rateLimit(`transactions:${ip}`, { limit: 60, windowSeconds: 60 })
   if (!rl.success) {
     return NextResponse.json({ success: false, error: 'Too many requests.' }, { status: 429 })
   }
@@ -148,7 +148,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error('Error fetching transactions:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch transactions' },
+      { success: false, error: 'Failed to fetch transactions' },
       { status: 500 }
     )
   }

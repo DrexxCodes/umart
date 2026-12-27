@@ -1,9 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import Image from 'next/image'
 import { BuyerNav } from '@/components/nav/buyer-nav'
 import { SearchBar, SearchFilters } from '@/components/home/SearchBar'
-import { ProductCards } from '@/components/home/ProductCards'
+import { SearchResults } from '@/components/home/SearchResults'
+import { HERO_IMAGE } from '@/lib/imagery'
+
+const POPULAR = ['iPhone', 'Laptop', 'Headphones', 'Generator', 'Sneakers']
 import { ProductList } from '@/components/home/ProductList'
 
 interface Product {
@@ -21,10 +26,20 @@ export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
+  const [lastQuery, setLastQuery] = useState('')
+  const [categories, setCategories] = useState<{ id: string; displayName: string }[]>([])
+
+  useEffect(() => {
+    fetch('/api/creator/products/categories')
+      .then((r) => r.json())
+      .then((r) => r.success && setCategories(r.data.filter((c: { isActive: boolean }) => c.isActive)))
+      .catch(() => {})
+  }, [])
 
   const handleSearch = async (filters: SearchFilters) => {
     setIsLoading(true)
     setHasSearched(true)
+    setLastQuery(filters.query)
     try {
       const params = new URLSearchParams()
       if (filters.query) params.append('q', filters.query)
@@ -43,38 +58,72 @@ export default function HomePage() {
     }
   }
 
+  const quickSearch = (term: string) =>
+    handleSearch({ query: term, minPrice: 0, maxPrice: Infinity, location: '', maxAge: null })
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <BuyerNav />
 
-      <main className="max-w-screen-xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-
-        {/* Hero */}
-        <section className="relative py-14 sm:py-20 text-center overflow-hidden">
-          <div className="hero-glow" aria-hidden="true" />
-
-          <div className="relative z-10 flex flex-col items-center gap-4">
-            <h1 className="text-6xl sm:text-7xl lg:text-8xl font-extrabold tracking-tight leading-none">
-              U<span className="text-primary relative title-accent-line">Mart</span>
-            </h1>
-            {/* <p className="text-muted-foreground text-base sm:text-lg max-w-sm">
-              Quality items · Verified sellers · Great prices
-            </p> */}
-            <div className="w-full max-w-2xl mt-2">
-              <SearchBar onSearch={handleSearch} isLoading={isLoading} />
-            </div>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 pb-16">
+        {/* Search */}
+        <section className="mx-auto max-w-2xl pt-5">
+          <SearchBar onSearch={handleSearch} isLoading={isLoading} />
+          <div className="mt-2.5 flex items-center justify-center gap-x-4 gap-y-1 flex-wrap text-xs text-muted-foreground">
+            {POPULAR.map((term) => (
+              <button key={term} onClick={() => quickSearch(term)} className="hover:text-foreground hover:underline">
+                {term}
+              </button>
+            ))}
           </div>
         </section>
 
-        {/* Content */}
-        <section>
+        {/* Category chips */}
+        <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto pb-1">
+          <span className="flex-shrink-0 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-ink-foreground">All</span>
+          {categories.map((c) => (
+            <Link
+              key={c.id}
+              href={`/categories/${c.id}?name=${encodeURIComponent(c.displayName)}`}
+              className="flex-shrink-0 rounded-full bg-card px-5 py-2.5 text-sm font-medium hover:shadow-sm"
+            >
+              {c.displayName}
+            </Link>
+          ))}
+        </div>
+
+        {!hasSearched && (
+          <section className="mt-4 grid overflow-hidden rounded-3xl bg-card md:grid-cols-2">
+            <div className="flex flex-col justify-center gap-4 p-7 sm:p-10">
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05]">
+                Good finds, fair prices, money held safe.
+              </h1>
+              <p className="max-w-md text-muted-foreground">
+                Buy from sellers near you. Haggle in chat, and your payment stays in escrow until you confirm delivery.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/categories" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-ink-foreground">
+                  Browse categories
+                </Link>
+                <Link href="/seller/upgrade" className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted">
+                  Start selling
+                </Link>
+              </div>
+            </div>
+            <div className="relative min-h-52 bg-gradient-to-br from-amber-200 to-orange-300 md:min-h-80">
+              <Image src={HERO_IMAGE} alt="" fill priority className="object-cover" sizes="(max-width: 768px) 100vw, 50vw" />
+            </div>
+          </section>
+        )}
+
+        <section className="mt-6">
           {hasSearched ? (
-            <ProductCards products={products} isLoading={isLoading} hasSearched={hasSearched} />
+            <SearchResults products={products} isLoading={isLoading} query={lastQuery} />
           ) : (
             <ProductList />
           )}
         </section>
-      </main>
+      </div>
     </div>
   )
 }

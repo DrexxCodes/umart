@@ -54,6 +54,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (refData?.status !== 'paid') {
+      return NextResponse.json(
+        { success: false, error: 'This transaction has not been paid' },
+        { status: 409 }
+      )
+    }
+
     // Update valueReceived to true
     await adminDb.collection('references').doc(refId).update({
       valueReceived: true,
@@ -75,7 +82,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to update transaction value',
+        error: 'Failed to update transaction value',
       },
       { status: 500 }
     )
@@ -126,6 +133,10 @@ export async function GET(req: NextRequest) {
 
     const refData = refDoc.data()
 
+    if (refData?.buyerId !== decodedToken.uid && refData?.sellerId !== decodedToken.uid) {
+      return NextResponse.json({ success: false, error: 'Access denied' }, { status: 403 })
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -141,7 +152,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to fetch value status',
+        error: 'Failed to fetch value status',
       },
       { status: 500 }
     )

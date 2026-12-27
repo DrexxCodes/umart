@@ -1,22 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { rateLimit, getClientIp } from '@/lib/rate-limit'
-import { initializeApp, getApps, cert } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
+import { adminDb as db } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
+import { toPublicProduct } from '@/lib/public-product'
+import { intParam, cacheKey } from '@/lib/query-params'
 
-// Initialize Firebase Admin SDK
-let db: any
-
-if (!getApps().length) {
-  try {
-    initializeApp({
-      credential: cert(JSON.parse(process.env.FIREBASE_ADMIN_SDK_KEY || '{}')),
-    })
-  } catch {
-    console.error('Firebase Admin initialization failed')
-  }
-}
-
-db = getFirestore()
+const SEARCH_PARAMS = ['q', 'minPrice', 'maxPrice', 'location', 'maxAge', 'limit']
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,7 +14,7 @@ export async function GET(request: NextRequest) {
     const maxPrice    = searchParams.get('maxPrice')  ? parseInt(searchParams.get('maxPrice')!)  : Infinity
     const location    = searchParams.get('location')  || ''
     const maxAgeYears = searchParams.get('maxAge')    ? parseInt(searchParams.get('maxAge')!)    : Infinity
-    const limit       = searchParams.get('limit')     ? parseInt(searchParams.get('limit')!)     : 20
+    const limit       = intParam(searchParams.get('limit'), 20, 1, 100)
 
     // ── Suggest mode — lightweight typeahead, skips age filter, smaller limit ──
     // Triggered when ?suggest=true is passed. Returns only the fields the
@@ -38,26 +26,28 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ success: true, data: [] })
       }
 
-      const snapshot = await db
-        .collection('products')
-        .where('status', '==', 'active')
-        .limit(60) // fetch more than needed to filter in memory
-        .get()
-
-      const suggestions = snapshot.docs
-        .map((doc: any) => {
+      const pool = await cached(NS.products, 'suggest-pool', 120, async () => {
+        const snapshot = await db
+          .collection('products')
+          .where('status', '==', 'active')
+          .limit(200)
+          .get()
+        return snapshot.docs.map((doc: any) => {
           const d = doc.data()
           return {
             id:       doc.id,
-            title:    d.title    || '',
+            title:    String(d.title || ''),
             location: d.location || '',
             price:    d.price    || 0,
             image:    Array.isArray(d.images) && d.images[0] ? d.images[0] : null,
-            brand:    d.brand    || '',
-            model:    d.model    || '',
+            brand:    String(d.brand || ''),
+            model:    String(d.model || ''),
             searchKeywords: d.searchKeywords || [],
           }
         })
+      })
+
+      const suggestions = pool
         .filter((p: any) => {
           const kw = (p.searchKeywords as string[]).some((k) => k.toLowerCase().includes(query))
           return (
@@ -80,6 +70,7 @@ export async function GET(request: NextRequest) {
     }
 
     // ── Full search mode ───────────────────────────────────────────────────────
+    const products = await cached(NS.products, `search:${cacheKey(searchParams, SEARCH_PARAMS)}`, 60, async () => {
     let productsQuery = db.collection('products').where('status', '==', 'active')
 
     if (minPrice > 0)          productsQuery = productsQuery.where('price', '>=', minPrice)
@@ -88,12 +79,12 @@ export async function GET(request: NextRequest) {
 
     const snapshot = await productsQuery.limit(100).get()
 
-    const products = snapshot.docs
+    return snapshot.docs
       .map((doc: any) => {
         const data = doc.data()
         return {
           id: doc.id,
-          ...data,
+          ...toPublicProduct(data),
           createdAt: data.createdAt?.toDate?.() || data.createdAt,
         }
       })
@@ -122,12 +113,13 @@ export async function GET(request: NextRequest) {
         return dateB - dateA
       })
       .slice(0, limit)
+    })
 
     return NextResponse.json({ success: true, data: products, total: products.length })
   } catch (error: any) {
     console.error('Products search error:', error)
     return NextResponse.json(
-      { error: error.message || 'Failed to search products' },
+      { error: 'Failed to search products' },
       { status: 500 }
     )
   }

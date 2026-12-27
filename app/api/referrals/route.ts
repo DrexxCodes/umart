@@ -196,9 +196,15 @@ async function handleTrackSignup(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
   }
 
-  const { refrId, userId, fullname, email } = body
+  const uid = await getUid(req)
+  if (!uid) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
+  }
 
-  if (!refrId || !userId || !fullname || !email) {
+  const { refrId, fullname, email } = body
+  const userId = uid // you can only record your own signup
+
+  if (typeof refrId !== 'string' || !/^[A-Z0-9]{4,16}$/i.test(refrId) || !fullname || !email) {
     return NextResponse.json(
       { success: false, error: 'refrId, userId, fullname and email are all required' },
       { status: 400 }
@@ -213,6 +219,10 @@ async function handleTrackSignup(req: NextRequest) {
       { success: false, error: 'Referral code not found' },
       { status: 404 }
     )
+  }
+
+  if ((await refrRef.collection('signups').doc(userId).get()).exists) {
+    return NextResponse.json({ success: true })
   }
 
   const now    = new Date()

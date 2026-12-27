@@ -8,6 +8,11 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
+import { toPublicProduct } from '@/lib/public-product'
+import { intParam, cacheKey } from '@/lib/query-params'
+
+const PARAMS = ['category', 'sub', 'q', 'minPrice', 'maxPrice', 'location', 'maxAge', 'color', 'size', 'gender', 'limit']
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -25,8 +30,9 @@ export async function GET(req: NextRequest, { params }: Params) {
     const color     = sp.get('color')    || ''
     const size      = sp.get('size')     || ''
     const gender    = sp.get('gender')   || ''
-    const limit     = sp.get('limit')    ? parseInt(sp.get('limit')!)     : 10
+    const limit     = intParam(sp.get('limit'), 10, 1, 100)
 
+    const products = await cached(NS.products, `cat:${categoryId}:${cacheKey(sp, PARAMS)}`, 90, async () => {
     // ── Base collection ───────────────────────────────────────────────────────
     // When a sub is requested, pull from the sub's products mirror collection.
     // Otherwise pull from the parent category's products mirror collection.
@@ -59,12 +65,12 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const snapshot = await fsQuery.get()
 
-    let products = snapshot.docs
+    return snapshot.docs
       .map((doc) => {
         const d = doc.data()
         return {
           id: doc.id,
-          ...d,
+          ...toPublicProduct(d),
           createdAt: d.createdAt?.toDate?.() ?? d.createdAt,
         }
       })
@@ -104,6 +110,7 @@ export async function GET(req: NextRequest, { params }: Params) {
         return true
       })
       .slice(0, limit)
+    })
 
     const filterOptions = extractFilterOptions(products)
 
@@ -116,7 +123,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   } catch (error: any) {
     console.error('[GET /api/products/categories/:id] Error:', error)
     return NextResponse.json(
-      { error: error.message || 'Failed to fetch products' },
+      { error: 'Failed to fetch products' },
       { status: 500 },
     )
   }

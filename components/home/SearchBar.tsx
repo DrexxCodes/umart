@@ -51,6 +51,8 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
   const debounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef     = useRef<HTMLInputElement>(null)
+  // The query last searched for: don't re-open suggestions on top of its results
+  const submittedRef = useRef('')
 
   const activeFilterCount = [minPrice, maxPrice, location, maxAge].filter(Boolean).length
 
@@ -81,7 +83,7 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
       setSuggestLoading(true)
       const res = await fetch(`/api/products?suggest=true&q=${encodeURIComponent(q)}`)
       const result = await res.json()
-      if (result.success) {
+      if (result.success && submittedRef.current !== q) {
         setSuggestions(result.data)
         setShowSuggestions(result.data.length > 0)
       }
@@ -121,12 +123,14 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
 
   const handleSearch = () => {
     if (!canSearch) return
+    submittedRef.current = query
     setShowSuggestions(false)
     setActiveSuggestion(-1)
     onSearch(buildFilters())
   }
 
   const handleSuggestionClick = (s: Suggestion) => {
+    submittedRef.current = s.title
     setQuery(s.title)
     setShowSuggestions(false)
     setActiveSuggestion(-1)
@@ -185,11 +189,11 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
       <div className="relative">
         <div
           className={`
-            flex items-center gap-2 rounded-xl border bg-card shadow-sm px-3 py-2
+            flex items-center gap-2 border bg-card shadow-sm pl-4 pr-1.5 py-1.5
             transition-all duration-150
             ${showSuggestions
-              ? 'border-ring ring-2 ring-ring/20 rounded-b-none border-b-transparent'
-              : 'border-border focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20'
+              ? 'rounded-t-3xl border-ring ring-2 ring-ring/20 border-b-transparent'
+              : 'rounded-full border-border focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20'
             }
           `}
         >
@@ -262,7 +266,7 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
             size="sm"
             onClick={handleSearch}
             disabled={isLoading || !canSearch}
-            className="rounded-lg px-4 flex-shrink-0 transition-all"
+            className="flex-shrink-0 bg-price px-5 text-white hover:bg-price/90"
           >
             {isLoading ? 'Searching…' : 'Search'}
           </Button>
@@ -273,7 +277,7 @@ export function SearchBar({ onSearch, isLoading = false }: SearchBarProps) {
           <div
             className="
               absolute left-0 right-0 z-50
-              rounded-b-xl border border-t-0 border-ring/40
+              rounded-b-3xl border border-t-0 border-ring/40
               bg-card shadow-lg overflow-hidden
             "
           >

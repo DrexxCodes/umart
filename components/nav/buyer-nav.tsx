@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useTheme } from 'next-themes'
 import { Moon, Sun, Home, Grid, MessageCircle, User, History, Menu, X, Store, ShieldAlert, Gift } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 
@@ -27,6 +27,7 @@ export function BuyerNav() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [isCreator, setIsCreator] = useState(false)
   const router = useRouter()
+  const pathname = usePathname()
 
   useEffect(() => {
     setMounted(true)
@@ -62,20 +63,18 @@ export function BuyerNav() {
     }
   }
 
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href))
+
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded bg-primary flex items-center justify-center">
-              <span className="text-sm font-bold text-primary-foreground">UM</span>
-            </div>
-            <span className="hidden sm:inline font-bold text-lg">U Mart</span>
+    <nav className="sticky top-0 z-50 w-full px-3 pt-3 sm:px-6">
+      <div className="mx-auto max-w-7xl rounded-[1.75rem] border border-border bg-card/90 px-3 shadow-sm backdrop-blur">
+        <div className="flex h-14 items-center justify-between gap-2">
+          <Link href="/" className="flex flex-shrink-0 items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">UM</span>
+            <span className="hidden font-bold sm:inline">U Mart</span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-6 lg:gap-8">
+          <div className="hidden items-center gap-0.5 rounded-full bg-muted/60 p-1 lg:flex">
             {navItems.map((item) => {
               const Icon = item.icon
               return (
@@ -83,84 +82,66 @@ export function BuyerNav() {
                   key={item.href}
                   href={item.href}
                   onClick={(e) => handleNavClick(e, item.href)}
-                  className="flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary transition-colors"
+                  aria-current={isActive(item.href) ? 'page' : undefined}
+                  aria-label={item.label}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                    isActive(item.href) ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
+                  <Icon className={`h-4 w-4 ${isActive(item.href) ? 'text-price' : ''}`} />
+                  <span className="hidden xl:inline">{item.label}</span>
                 </Link>
               )
             })}
+          </div>
 
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="rounded-full p-2 transition-colors hover:bg-muted"
+              aria-label="Toggle theme"
+            >
+              {mounted ? (
+                theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />
+              ) : (
+                <span className="block h-5 w-5" />
+              )}
+            </button>
             {mounted && (
               <Link
                 href={sellerItem.href}
                 onClick={(e) => handleNavClick(e, sellerItem.href)}
-                className="flex items-center gap-2 text-sm font-medium px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                className="flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-ink-foreground transition-opacity hover:opacity-90"
               >
-                <Store className="w-4 h-4" />
-                <span>{sellerItem.label}</span>
+                <Store className="h-4 w-4" />
+                <span className="hidden sm:inline">{sellerItem.label}</span>
+                <span className="sm:hidden">Sell</span>
               </Link>
             )}
-          </div>
-
-          {/* Right side controls */}
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-2 rounded-lg hover:bg-muted transition-colors"
-              aria-label="Toggle theme"
-            >
-              {mounted ? (
-                theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />
-              ) : (
-                <span className="w-5 h-5 block" />
-              )}
-            </button>
-
-            <button
-              onClick={toggleMenu}
-              className="md:hidden p-2 rounded-lg hover:bg-muted transition-colors"
-              aria-label="Toggle menu"
-            >
-              {isOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            <button onClick={toggleMenu} className="rounded-full p-2 transition-colors hover:bg-muted lg:hidden" aria-label="Toggle menu" aria-expanded={isOpen}>
+              {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile Navigation */}
         {isOpen && (
-          <div className="md:hidden pb-4 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5 pb-3 lg:hidden">
             {navItems.map((item) => {
               const Icon = item.icon
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={(e) => {
-                    handleNavClick(e, item.href)
-                    if (isLoggedIn) setIsOpen(false)
-                  }}
-                  className="flex items-center gap-3 px-4 py-2 rounded-lg text-foreground hover:bg-muted transition-colors"
+                  onClick={(e) => { handleNavClick(e, item.href); setIsOpen(false) }}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium ${
+                    isActive(item.href) ? 'bg-ink text-ink-foreground' : 'bg-muted/60'
+                  }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span>{item.label}</span>
+                  <Icon className="h-4 w-4" />
+                  {item.label}
                 </Link>
               )
             })}
-
-            {mounted && (
-              <Link
-                href={sellerItem.href}
-                onClick={(e) => {
-                  handleNavClick(e, sellerItem.href)
-                  setIsOpen(false)
-                }}
-                className="flex items-center gap-3 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-              >
-                <Store className="w-5 h-5" />
-                <span>{sellerItem.label}</span>
-              </Link>
-            )}
           </div>
         )}
       </div>

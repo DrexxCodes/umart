@@ -2,6 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
 
 async function getUid(req: NextRequest): Promise<string | null> {
   const header = req.headers.get('authorization')
@@ -71,6 +73,7 @@ export async function GET(req: NextRequest) {
 //   address:        { addressText, addressProofUrl, addressProofPublicId }
 export async function POST(req: NextRequest) {
   const uid = await getUid(req)
+  after(() => invalidate(NS.user(String(uid))))
   if (!uid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   let body: Record<string, unknown>

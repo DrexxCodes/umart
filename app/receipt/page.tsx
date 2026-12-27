@@ -1,8 +1,7 @@
 // app/receipt/page.tsx  — Server Component
 //
-// Credo calls this URL after payment: /receipt?transactionRef=<refId>
-// Credo passes the reference as `transactionRef` in the query string.
-// We also accept `refId` for our own internal redirects.
+// Reached as /receipt?refId=<refId>. `transactionRef` is still accepted for
+// links issued before the move to Paystack.
 
 import { Metadata } from 'next'
 import { adminDb } from '@/lib/firebase-admin'
@@ -14,7 +13,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-// Credo appends `transactionRef` as the param name in callbacks
 async function loadReceiptData(refId: string) {
   try {
     const refDoc = await adminDb.collection('references').doc(refId).get()
@@ -65,8 +63,8 @@ export default async function ReceiptPage({
   searchParams: Promise<{ transactionRef?: string; refId?: string; reference?: string }>
 }) {
   const params = await searchParams
-  // Credo uses `transactionRef`; fall back to our own `refId` or `reference`
-  const refId = (params.transactionRef ?? params.refId ?? params.reference ?? '').trim()
+  // `reference` may be a Paystack attempt reference ("<refId>.<timestamp>")
+  const refId = (params.transactionRef ?? params.refId ?? params.reference ?? '').trim().split('.')[0]
 
   const data = refId ? await loadReceiptData(refId) : null
 

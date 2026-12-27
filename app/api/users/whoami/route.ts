@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { cookies } from 'next/headers'
+import { getUserAccess } from '@/lib/user-access'
 
 export async function GET(req: NextRequest) {
   try {
@@ -27,6 +28,19 @@ export async function GET(req: NextRequest) {
 
     // If query params provided, search for that user
     if (email || phone || userId) {
+      // Only signed-in sellers (invoicing) and admins may look up another person
+      const bearer = req.headers.get('authorization')
+      let callerUid: string
+      try {
+        callerUid = (await adminAuth.verifyIdToken(bearer?.substring(7) ?? '')).uid
+      } catch {
+        return NextResponse.json({ success: false, error: 'Unauthorized', code: 'NO_TOKEN' }, { status: 401 })
+      }
+      const access = await getUserAccess(callerUid)
+      if (!access?.roles.isCreator && !access?.roles.isAdmin) {
+        return NextResponse.json({ success: false, error: 'Forbidden', code: 'FORBIDDEN' }, { status: 403 })
+      }
+
       let userDoc
 
       if (userId) {

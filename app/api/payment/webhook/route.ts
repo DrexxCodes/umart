@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { verifyWebhookSignature } from '@/lib/paystack'
-import { verifyCredoWebhookSignature } from '@/lib/credo'
+import { confirmAttempt } from '@/lib/payments'
 
 async function getRawBody(req: NextRequest): Promise<{ buf: Buffer; text: string }> {
   const chunks: Uint8Array[] = []
@@ -19,170 +19,46 @@ async function getRawBody(req: NextRequest): Promise<{ buf: Buffer; text: string
   return { buf, text: buf.toString('utf8') }
 }
 
-// ── Entry — detect Credo vs Paystack by their signature headers ───────────────
-
 export async function POST(req: NextRequest) {
   const { text } = await getRawBody(req)
+  const signature = req.headers.get('x-paystack-signature') || ''
 
-  const paystackSig = req.headers.get('x-paystack-signature') || ''
-  const credoSig    = req.headers.get('x-credo-signature')    || ''
-
-  // ── Credo event ──────────────────────────────────────────────────────────
-
-  if (credoSig) {
-    try {
-      if (!verifyCredoWebhookSignature(credoSig)) {
-        console.warn('[webhook] Invalid Credo signature — rejected')
-        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
-      }
-
-      const event = JSON.parse(text)
-
-      if (event.event === 'transaction.successful' || event.event === 'charge.success') {
-        await handleCredoChargeSuccess(event.data)
-      }
-
-      return NextResponse.json({ received: true }, { status: 200 })
-    } catch (error: unknown) {
-      console.error('[webhook/credo] Unhandled error:', error)
-      // Return 500 so Credo retries delivery — do NOT swallow with 200
-      return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-    }
+  if (!signature || !verifyWebhookSignature(text, signature)) {
+    console.warn('[webhook] Invalid Paystack signature — rejected')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  // ── Paystack event ───────────────────────────────────────────────────────
+  try {
+    const event = JSON.parse(text)
 
-  if (paystackSig) {
-    try {
-      if (!verifyWebhookSignature(text, paystackSig)) {
-        console.warn('[webhook] Invalid Paystack signature — rejected')
-        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
-      }
-
-      const event = JSON.parse(text)
-
-      if (event.event === 'transfer.success') {
-        await handleTransferSuccess(event.data)
-      } else if (event.event === 'transfer.failed' || event.event === 'transfer.reversed') {
-        await handleTransferFailed(event.data, event.event)
-      }
-
-      // NOTE: charge.success from Paystack is intentionally ignored.
-      // All payment initiations are now through Credo.
-
-      return NextResponse.json({ received: true }, { status: 200 })
-    } catch (error: unknown) {
-      console.error('[webhook/paystack] Unhandled error:', error)
-      return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    if (event.event === 'charge.success') {
+      await handleChargeSuccess(event.data)
+    } else if (event.event === 'transfer.success') {
+      await handleTransferSuccess(event.data)
+    } else if (event.event === 'transfer.failed' || event.event === 'transfer.reversed') {
+      await handleTransferFailed(event.data, event.event)
     }
-  }
 
-  // No recognisable signature header
-  console.warn('[webhook] Request has neither Paystack nor Credo signature header')
-  return NextResponse.json({ error: 'Unknown webhook source' }, { status: 400 })
+    return NextResponse.json({ received: true }, { status: 200 })
+  } catch (error: unknown) {
+    console.error('[webhook/paystack] Unhandled error:', error)
+    // 500 so Paystack retries delivery
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
 }
 
-// ── Credo: charge / transaction success ───────────────────────────────────────
+// ── Paystack: charge.success ──────────────────────────────────────────────────
 
-async function handleCredoChargeSuccess(data: Record<string, unknown>) {
-  const refId     = data.reference as string
-  const amountPaid = (data.amount as number) / 100 // kobo → naira
+async function handleChargeSuccess(data: Record<string, unknown>) {
+  const reference = String(data.reference ?? '')
+  const refId = reference.split('.')[0]
+  if (!refId || refId.includes('/')) return
 
-  const refDoc = await adminDb.collection('references').doc(refId).get()
+  const ref = (await adminDb.collection('references').doc(refId).get()).data()
+  if (!ref) return // some other charge on this Paystack account
 
-  if (!refDoc.exists) {
-    console.error(`[webhook/credo] Reference not found: ${refId}`)
-    return
-  }
-
-  const refData = refDoc.data()!
-
-  // Idempotency guard — safe to retry
-  if (refData.status === 'paid') {
-    console.log(`[webhook/credo] ${refId} already paid — skipping`)
-    return
-  }
-
-  const sellerId: string  = refData.sellerId
-
-  // Read pre-computed values written by /api/payment/create — never recompute here.
-  // This ensures fee changes don't silently affect historical transactions.
-  const grandPrice: number   = refData.grandPrice   ?? amountPaid
-  const itemsTotal: number   = refData.itemsTotal   ?? 0
-  const sellerPayout: number = refData.sellerPayout ?? grandPrice
-  const platformFee: number  = refData.platformFee  ?? 0
-
-  // Warn if fee data was missing — indicates a create-route regression
-  if (refData.platformFee == null) {
-    console.warn(`[webhook/credo] platformFee missing on reference ${refId} — falling back to 0`)
-  }
-
-  const credoRef = data.transactionId ?? data.id ?? null
-  if (credoRef == null) {
-    console.warn(`[webhook/credo] Neither transactionId nor id present on event data for refId: ${refId}`)
-  }
-
-  const now = Timestamp.now()
-  const batch = adminDb.batch()
-
-  // Mark reference paid
-  batch.update(adminDb.collection('references').doc(refId), {
-    status:    'paid',
-    credoRef,
-    paidVia:   'credo',
-    updatedAt: now,
-  })
-
-  // Seller escrow stats
-  const sellerRef = adminDb.collection('users').doc(sellerId)
-  batch.set(sellerRef, {
-    totalEscrowPaid:      FieldValue.increment(sellerPayout),
-    totalEscrowPaidCount: FieldValue.increment(1),
-    pending:              FieldValue.increment(-grandPrice),
-    pendingPayments:      FieldValue.increment(-1),
-  }, { merge: true })
-
-  // Escrow transaction record
-  batch.set(
-    adminDb.collection('admin').doc('escrow').collection('transactions').doc(refId),
-    {
-      refId,
-      sellerId,
-      buyerId:      refData.buyerId,
-      itemAmount:   itemsTotal,
-      platformFee,
-      grandPrice,
-      sellerPayout,
-      paidAt:       now,
-      paidVia:      'credo',
-    }
-  )
-
-  // Global admin stats
-  batch.set(adminDb.collection('admin').doc('global'), {
-    totalEscrow:        FieldValue.increment(grandPrice),
-    totalPlatformFee:   FieldValue.increment(platformFee),
-    totalTransactions:  FieldValue.increment(1),
-    updatedAt:          FieldValue.serverTimestamp(),
-  }, { merge: true })
-
-  // Time-series analytics (Nigeria is UTC+1, no DST)
-  const { year: y, month: m, day: d } = getNigerianDateParts()
-
-  const ap = {
-    totalPaid:        FieldValue.increment(grandPrice),
-    totalPlatformFee: FieldValue.increment(platformFee),
-    totalPaidCount:   FieldValue.increment(1),
-    updatedAt:        FieldValue.serverTimestamp(),
-  }
-
-  batch.set(adminDb.collection('admin').doc('analytics').collection('daily').doc(d),   ap, { merge: true })
-  batch.set(adminDb.collection('admin').doc('analytics').collection('monthly').doc(m), ap, { merge: true })
-  batch.set(adminDb.collection('admin').doc('analytics').collection('yearly').doc(y),  ap, { merge: true })
-
-  await batch.commit()
-
-  console.log(`[webhook/credo] charge success — refId: ${refId}, ₦${grandPrice}`)
+  const state = await confirmAttempt(refId, reference, ref.grandPrice ?? 0)
+  if (state !== 'paid') console.error(`[webhook/paystack] ${reference} not settled: ${state}`)
 }
 
 // ── Paystack: transfer.success ────────────────────────────────────────────────

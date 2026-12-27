@@ -8,7 +8,6 @@ import { ChatList } from './components/ChatList'
 import { ChatArea } from './components/ChatArea'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { FcmPermissionPrompt } from '@/components/fcm-permission-prompt'
 
 export function ChatClient() {
   const router       = useRouter()
@@ -22,14 +21,15 @@ export function ChatClient() {
   // from the product page after calling /api/chat/create).
   // We read from window.location directly to avoid stale closure issues.
   useEffect(() => {
-    const openId = new URLSearchParams(window.location.search).get('open')
+    const params = new URLSearchParams(window.location.search)
+    const openId = params.get('open') || params.get('chatId')
     if (openId) {
       setSelectedChatId(openId)
       setShowChatListMobile(false)
       // Clean the URL so a refresh doesn't re-select
       router.replace('/chat')
     }
-  }, [router])
+  }, [router, searchParams])
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -55,7 +55,7 @@ export function ChatClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100vh-60px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-70px)]">
         <p className="text-muted-foreground">Loading...</p>
       </div>
     )
@@ -64,7 +64,7 @@ export function ChatClient() {
   if (!isAuthenticated) return null
 
   return (
-    <div className="h-[calc(100vh-60px)] bg-background">
+    <div className="h-[calc(100dvh-70px)] bg-background">
 
       {/* ── Mobile ─────────────────────────────────────────────────────────── */}
       <div className="md:hidden h-full">
@@ -115,7 +115,6 @@ export function ChatClient() {
         </div>
       </div>
 
-      <FcmPermissionPrompt />
     </div>
   )
 }

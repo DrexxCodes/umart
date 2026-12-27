@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to fetch transactions',
+        error: 'Failed to fetch transactions',
       },
       { status: 500 }
     )

@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to verify payment',
+        error: 'Failed to verify payment',
       },
       { status: 500 }
     )

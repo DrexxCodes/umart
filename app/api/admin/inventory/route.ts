@@ -3,6 +3,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
 
 // ── Auth helper ────────────────────────────────────────────────────────────────
 async function verifyAdmin(request: NextRequest): Promise<{ uid: string } | null> {
@@ -79,6 +81,7 @@ export async function GET(request: NextRequest) {
 // deactivate    → sets status = 'inactive'
 // activate      → sets status = 'active'
 export async function PATCH(request: NextRequest) {
+  after(() => invalidate(NS.products, NS.categories))
   const admin = await verifyAdmin(request)
   if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 

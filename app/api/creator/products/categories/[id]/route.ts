@@ -8,6 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
 
 async function resolveAdmin(req: NextRequest): Promise<string | null> {
   const authHeader = req.headers.get('authorization')
@@ -27,6 +29,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  after(() => invalidate(NS.categories, NS.products))
   const adminUid = await resolveAdmin(req)
   if (!adminUid) {
     return NextResponse.json(
@@ -91,6 +94,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  after(() => invalidate(NS.categories, NS.products))
   const adminUid = await resolveAdmin(req)
   if (!adminUid) {
     return NextResponse.json(

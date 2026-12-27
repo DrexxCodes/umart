@@ -31,7 +31,7 @@ function serialise(val: unknown): unknown {
 // PATCH — admin changes dispute status, triggers refund when status = 'refunded'
 export async function PATCH(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`dispute-status:${ip}`, { limit: 20, windowSeconds: 60 })
+  const rl = await rateLimit(`dispute-status:${ip}`, { limit: 20, windowSeconds: 60 })
   if (!rl.success) return NextResponse.json({ success: false, error: 'Too many requests.' }, { status: 429 })
   const admin = await verifyAdmin(req)
   if (!admin) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })

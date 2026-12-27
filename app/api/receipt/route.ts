@@ -1,12 +1,12 @@
 // app/api/receipt/route.ts
 //
 // Public-ish endpoint as no auth token required.
-// The refId itself acts as the secret (unguessable CUID/UUID from Credo).
+// The refId itself acts as the secret (the invoice reference).
 // Returns only buyer-safe fields — seller payout and seller identity are omitted.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
-import { verifyCredoTransaction } from '@/lib/credo'
+import { confirmPayment } from '@/lib/payments'
 
 export const runtime = 'nodejs'
 
@@ -28,42 +28,20 @@ export async function GET(req: NextRequest) {
 
     const ref = refDoc.data()!
 
-    // ── 2. If still pending, try a live verify from Credo ──────────────────
-    //      This handles the race where the callback fires before the webhook.
-    let paymentStatus: string = ref.status   // 'pending' | 'paid' | 'failed'
-    let paidAt: string | null = ref.paidAt   ?? null
-    let credoChannel: string | null = null
-    let credoCardType: string | null = null
-
-    if (paymentStatus !== 'paid') {
+    // ── 2. If still pending, confirm with Paystack ─────────────────────────
+    //      This handles the race where the buyer lands here before the webhook.
+    let current = ref
+    if (ref.status === 'pending' || ref.status === 'failed') {
       try {
-        const verify = await verifyCredoTransaction(refId)
-        const credoStatus = verify.data?.status?.toUpperCase()
-
-        if (credoStatus === 'APPROVED' || credoStatus === 'SUCCESSFUL' || credoStatus === 'SUCCESS') {
-          paymentStatus = 'paid'
-          paidAt = verify.data?.paidAt ?? verify.data?.transactionDate ?? null
-          credoChannel  = verify.data?.channel ?? null
-        } else if (credoStatus === 'DECLINED' || credoStatus === 'FAILED') {
-          paymentStatus = 'failed'
+        if ((await confirmPayment(refId, ref)) === 'paid') {
+          current = (await refDoc.ref.get()).data() ?? ref
         }
-
-        credoChannel  = verify.data?.channel  ?? null
-        credoCardType = (verify.data as any)?.authorization?.cardType ?? null
       } catch {
-        // Credo verify unavailable — fall back to our stored status
-      }
-    } else {
-      // Already paid — still try to get channel info from Credo
-      try {
-        const verify = await verifyCredoTransaction(refId)
-        credoChannel  = verify.data?.channel  ?? null
-        credoCardType = (verify.data as any)?.authorization?.cardType ?? null
-        if (!paidAt) paidAt = verify.data?.paidAt ?? verify.data?.transactionDate ?? null
-      } catch {
-        // ignore — channel info is cosmetic
+        // Paystack unavailable — fall back to our stored status
       }
     }
+    const paymentStatus: string = current.status
+    const paidAt = current.paidAt ?? null
 
     // ── 3. Load seller display name ─────────────────────────────────────────
     let sellerName: string | null = null
@@ -100,9 +78,9 @@ export async function GET(req: NextRequest) {
         shippingFee: ref.shippingFee  ?? 0,
         platformFee: ref.platformFee  ?? 0,
         grandPrice:  ref.grandPrice   ?? 0,
-        paidVia:     ref.paidVia      ?? 'credo',
-        credoChannel,
-        credoCardType,
+        paidVia:     current.paidVia  ?? null,
+        channel:     current.channel  ?? null,
+        cardType:    current.cardType ?? null,
         createdAt:   toIso(ref.createdAt),
         paidAt:      paidAt ? (typeof paidAt === 'string' ? paidAt : toIso(paidAt)) : null,
         updatedAt:   toIso(ref.updatedAt),

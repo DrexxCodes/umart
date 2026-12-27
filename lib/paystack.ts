@@ -29,12 +29,53 @@ export interface TransferResult {
   status: string
 }
 
-// ── Verify a transaction by reference ─────────────────────────────────────────
-export async function verifyTransaction(reference: string) {
-  const res = await fetch(`${BASE_URL}/transaction/verify/${reference}`, {
+// ── Initialise a transaction (server sets the amount) ─────────────────────────
+export async function initializeTransaction(params: {
+  email: string
+  amount: number          // in kobo
+  reference: string       // only letters, digits, '-', '.', '='
+  callbackUrl?: string
+  metadata?: Record<string, unknown>
+}): Promise<{ authorization_url: string; access_code: string; reference: string }> {
+  const res = await fetch(`${BASE_URL}/transaction/initialize`, {
+    method: 'POST',
     headers: headers(),
+    body: JSON.stringify({
+      email: params.email,
+      amount: params.amount,
+      currency: 'NGN',
+      reference: params.reference,
+      ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
+      ...(params.metadata ? { metadata: params.metadata } : {}),
+    }),
   })
-  return res.json()
+  const data = await res.json()
+  if (!data.status) throw new Error(data.message || 'Transaction initialization failed')
+  return data.data
+}
+
+export interface PaystackTransaction {
+  id: number
+  reference: string
+  status: string          // 'success' | 'failed' | 'abandoned' | 'ongoing' | 'pending' ...
+  amount: number          // in kobo
+  currency: string
+  channel: string | null
+  paid_at: string | null
+  authorization?: { card_type?: string } | null
+}
+
+// ── Verify a transaction by reference ─────────────────────────────────────────
+// Returns null when Paystack has no such transaction; throws if it can't be asked.
+export async function verifyTransaction(reference: string): Promise<PaystackTransaction | null> {
+  const res = await fetch(`${BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: headers(),
+    cache: 'no-store',
+  })
+  const data = await res.json().catch(() => null)
+  if (data?.status) return data.data
+  if (res.status === 404 || (res.status === 400 && /not found/i.test(data?.message ?? ''))) return null
+  throw new Error(data?.message || `Paystack verify failed (${res.status})`)
 }
 
 // ── List banks ────────────────────────────────────────────────────────────────
@@ -123,9 +164,9 @@ export async function createRefund(params: {
 import crypto from 'crypto'
 
 export function verifyWebhookSignature(rawBody: string, signature: string): boolean {
-  const hash = crypto
-    .createHmac('sha512', PAYSTACK_SECRET)
-    .update(rawBody)
-    .digest('hex')
-  return hash === signature
+  // An unset key would make the HMAC forgeable by anyone
+  if (!PAYSTACK_SECRET) return false
+  const expected = crypto.createHmac('sha512', PAYSTACK_SECRET).update(rawBody).digest()
+  const actual = Buffer.from(signature, 'hex')
+  return actual.length === expected.length && crypto.timingSafeEqual(expected, actual)
 }

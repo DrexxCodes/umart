@@ -5,16 +5,10 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CREDO_PUBLIC_KEY } from '@/lib/credo-public'
-import type { CredoResponse } from '@/types/global'
 import { auth } from '@/lib/firebase'
 
 export interface PaymentButtonProps {
   refId: string
-  grandPrice: number
-  buyerEmail: string
-  buyerName: string
-  buyerPhone?: string
   disabled?: boolean
   className?: string
   label?: string
@@ -27,10 +21,6 @@ type LoadingState = 'idle' | 'starting' | 'open'
 
 export function PaymentButton({
   refId,
-  grandPrice,
-  buyerEmail,
-  buyerName,
-  buyerPhone,
   disabled = false,
   className,
   label = 'Pay Now',
@@ -45,76 +35,60 @@ export function PaymentButton({
   const loadingLabel =
     loadingState === 'starting' ? 'Starting Transaction...' : 'Opening payment...'
 
-  const handlePay = () => {
-    setLoadingState('starting')
-
-    if (typeof window.CredoWidget !== 'undefined') {
-      initCredo()
-      return
-    }
-
-    if (document.getElementById('credo-inline')) {
-      const interval = setInterval(() => {
-        if (typeof window.CredoWidget !== 'undefined') {
-          clearInterval(interval)
-          initCredo()
-        }
-      }, 100)
-      return
-    }
-
-    const script = document.createElement('script')
-    script.id = 'credo-inline'
-    script.src = 'https://pay.credocentral.com/inline.js'
-    script.onload = () => initCredo()
-    script.onerror = () => {
-      toast.error('Failed to load payment provider. Please try again.')
-      setLoadingState('idle')
-    }
-    document.body.appendChild(script)
+  const showReceipt = () => {
+    onSuccess?.()
+    router.push(`/receipt?refId=${encodeURIComponent(refId)}`)
   }
 
-  const initCredo = () => {
-    if (typeof window.CredoWidget === 'undefined') {
-      toast.error('Payment provider unavailable. Please refresh and try again.')
-      setLoadingState('idle')
-      return
-    }
+  const handlePay = async () => {
+    setLoadingState('starting')
+    try {
+      const user = auth.currentUser
+      if (!user) throw new Error('You must be signed in to pay.')
 
-    const nameParts = (buyerName || '').trim().split(/\s+/)
-    const customerFirstName = nameParts[0] || ''
-    const customerLastName  = nameParts.slice(1).join(' ') || ''
+      const res = await fetch('/api/payment/initialize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${await user.getIdToken()}`,
+        },
+        body: JSON.stringify({ refId }),
+      })
+      const result = await res.json()
+      if (!result.success) throw new Error(result.error || 'Could not start payment.')
 
-    const handler = window.CredoWidget.setup({
-      key:                 CREDO_PUBLIC_KEY,
-      email:               buyerEmail,
-      amount:              grandPrice * 100,
-      currency:            'NGN',
-      reference:           refId,
-      customerFirstName,
-      customerLastName,
-      customerPhoneNumber: buyerPhone || '',
-      onSuccess: (response: CredoResponse) => {
+      if (result.alreadyPaid) {
         setLoadingState('idle')
-        if (response.status === 'APPROVED') {
+        toast.success('This invoice is already paid.')
+        showReceipt()
+        return
+      }
+
+      // Loaded on demand: the library touches `window` as soon as it is imported
+      const { default: PaystackPop } = await import('@paystack/inline-js')
+
+      onMounting?.()
+      setLoadingState('open')
+      new PaystackPop().resumeTransaction(result.accessCode, {
+        onSuccess: () => {
+          setLoadingState('idle')
           toast.success('Payment successful!')
-          onSuccess?.()
-          router.push(`/receipt?transactionRef=${response.reference}`)
-        } else {
-          toast.error('Payment was not completed. Please try again.')
-        }
-      },
-      onClose: () => {
-        setLoadingState('idle')
-        onClose?.()
-      },
-    })
-
-    onMounting?.()
-    setLoadingState('open')
-    setTimeout(() => {
-      handler.openIframe()
-    }, 50)
+          showReceipt()
+        },
+        onCancel: () => {
+          setLoadingState('idle')
+          onClose?.()
+        },
+        onError: () => {
+          setLoadingState('idle')
+          toast.error('Failed to load payment provider. Please try again.')
+          onClose?.()
+        },
+      })
+    } catch (err) {
+      setLoadingState('idle')
+      toast.error(err instanceof Error ? err.message : 'Could not start payment.')
+    }
   }
 
   return (
@@ -137,13 +111,13 @@ export function PaymentButton({
 }
 
 // ── AlreadyPaid button ────────────────────────────────────────────────────────
-// Drop this next to any Pay Now button. It checks Credo for the real status
+// Drop this next to any Pay Now button. It checks Paystack for the real status
 // and updates Firestore via /api/payment/status if the payment went through.
 
 export interface AlreadyPaidProps {
   refId: string
-  onConfirmed?: () => void   // called when Credo confirms the payment as paid
-  onFailed?: () => void      // called when Credo reports the payment as failed
+  onConfirmed?: () => void   // called when Paystack confirms the payment as paid
+  onFailed?: () => void      // called when Paystack reports the payment as failed
 }
 
 type CheckState = 'idle' | 'checking' | 'done'

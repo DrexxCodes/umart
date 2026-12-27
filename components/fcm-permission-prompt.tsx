@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import { getToken, onMessage } from 'firebase/messaging'
+import { onAuthStateChanged } from 'firebase/auth'
 import { auth, getFirebaseMessaging } from '@/lib/firebase'
 import { toast } from 'sonner'
 import { Bell, BellOff } from 'lucide-react'
@@ -23,25 +24,26 @@ export function FcmPermissionPrompt() {
   const [state,      setState]      = useState<PromptState>('idle')
   const [requesting, setRequesting] = useState(false)
 
-  // ── On mount: check current permission state ──────────────────────────────
+  const [signedIn, setSignedIn] = useState(false)
+
+  // Auth restores asynchronously; a token can only be saved once we have a user
+  useEffect(() => onAuthStateChanged(auth, (user) => setSignedIn(!!user)), [])
+
   useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return
+    if (!signedIn || !('Notification' in window)) return
 
     const perm = Notification.permission
-
     if (perm === 'granted') {
       // Already granted — silently refresh the token
       registerTokenSilently()
       return
     }
     if (perm === 'denied') return
-
-    // 'default' — can still ask, unless dismissed this session
     if (sessionStorage.getItem(SESSION_KEY)) return
 
     const t = setTimeout(() => setState('prompting'), 1500)
     return () => clearTimeout(t)
-  }, [])
+  }, [signedIn])
 
   // ── Listen for foreground messages → show as Sonner toasts ───────────────
   // onMessage only fires when the FCM SW controls the current page (scope '/').
@@ -51,10 +53,13 @@ export function FcmPermissionPrompt() {
     getFirebaseMessaging().then((messaging) => {
       if (!messaging) return
       unsub = onMessage(messaging, (payload) => {
-        const title = payload.notification?.title ?? 'New message'
-        const body  = payload.notification?.body  ?? ''
-        const url   = (payload.data?.url as string) ?? '/chat'
+        const title = payload.data?.title ?? 'New message'
+        const body  = payload.data?.body  ?? ''
+        const url   = payload.data?.url   ?? '/chat'
+        // Already looking at this conversation — the message is on screen
+        if (url === window.location.pathname + window.location.search) return
         toast(title, {
+          id: payload.data?.tag,
           description: body,
           action: {
             label:   'View',
@@ -124,7 +129,7 @@ export function FcmPermissionPrompt() {
     setState('done')
   }
 
-  if (state !== 'prompting') return null
+  if (!signedIn || state !== 'prompting') return null
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-300">

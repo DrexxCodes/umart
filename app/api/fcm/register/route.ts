@@ -22,9 +22,18 @@ export async function POST(req: NextRequest) {
   if (!uid) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
   const { token } = await req.json()
-  if (!token || typeof token !== 'string') {
+  if (!token || typeof token !== 'string' || token.length > 4096) {
     return NextResponse.json({ success: false, error: 'Missing token' }, { status: 400 })
   }
+
+  // A browser has one token. If another account used this device, detach it there
+  // so that person's notifications stop arriving here.
+  const holders = await adminDb.collection('users').where('fcmTokens', 'array-contains', token).get()
+  await Promise.all(
+    holders.docs
+      .filter((d) => d.id !== uid)
+      .map((d) => d.ref.update({ fcmTokens: FieldValue.arrayRemove(token) })),
+  )
 
   await adminDb.collection('users').doc(uid).update({
     fcmTokens: FieldValue.arrayUnion(token),

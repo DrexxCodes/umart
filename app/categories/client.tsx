@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BuyerNav } from '@/components/nav/buyer-nav'
+import { categoryImage } from '@/lib/imagery'
 import { Card } from '@/components/ui/card'
 import { Loader2, ChevronRight, FolderOpen } from 'lucide-react'
 
@@ -92,9 +93,10 @@ export default function CategoriesClient() {
                   <Card className="h-full overflow-hidden hover:shadow-md hover:border-primary/40 transition-all duration-200">
                     {/* Image / Icon */}
                     <div className="w-full aspect-square overflow-hidden flex items-center justify-center bg-gradient-to-br from-primary/10 to-primary/5 group-hover:from-primary/15 group-hover:to-primary/8 transition-colors">
-                      {category.imageUrl ? (
+                      {category.imageUrl || categoryImage(category.id) ? (
                         <img
-                          src={category.imageUrl}
+                          src={category.imageUrl || categoryImage(category.id)!}
+                          loading="lazy"
                           alt={label}
                           className="w-full h-full object-cover"
                         />

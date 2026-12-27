@@ -5,7 +5,7 @@ import { rateLimit, getClientIp } from '@/lib/rate-limit'
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`dispute:${ip}`, { limit: 10, windowSeconds: 60 })
+  const rl = await rateLimit(`dispute:${ip}`, { limit: 10, windowSeconds: 60 })
   if (!rl.success) {
     return NextResponse.json({ success: false, error: 'Too many requests.' }, { status: 429 })
   }
@@ -113,6 +113,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: 'Dispute created successfully' }, { status: 201 })
   } catch (error: any) {
     console.error('[dispute/create] Error:', error)
-    return NextResponse.json({ success: false, error: error.message || 'Failed to create dispute' }, { status: 500 })
+    return NextResponse.json({ success: false, error: 'Failed to create dispute' }, { status: 500 })
   }
 }

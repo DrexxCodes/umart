@@ -4,7 +4,10 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.98 0.01 240);
+  --background: oklch(0.962 0.004 250);
+  --ink: oklch(0.19 0.015 255);
+  --ink-foreground: oklch(0.985 0 0);
+  --price: oklch(0.63 0.19 42);
   --foreground: oklch(0.15 0.02 240);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.15 0.02 240);
@@ -28,11 +31,14 @@
   --chart-3: oklch(0.7 0.17 240);
   --chart-4: oklch(0.4 0.17 240);
   --chart-5: oklch(0.45 0.17 240);
-  --radius: 0.5rem;
+  --radius: 0.875rem;
 }
 
 .dark {
-  --background: oklch(0.12 0 0);
+  --background: oklch(0.14 0.005 250);
+  --ink: oklch(0.96 0 0);
+  --ink-foreground: oklch(0.16 0.01 250);
+  --price: oklch(0.74 0.16 55);
   --foreground: oklch(0.98 0.01 0);
   --card: oklch(0.18 0.01 240);
   --card-foreground: oklch(0.98 0.01 0);
@@ -62,6 +68,9 @@
   --font-sans: 'Geist', 'Geist Fallback';
   --font-mono: 'Geist Mono', 'Geist Mono Fallback';
   --color-background: var(--background);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-price: var(--price);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -130,9 +139,8 @@
     transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   }
   .product-card-hover:hover {
-    transform: translateY(-4px);
-    border-color: color-mix(in oklch, var(--primary) 50%, transparent);
-    box-shadow: 0 12px 36px color-mix(in oklch, var(--primary) 18%, transparent);
+    transform: translateY(-3px);
+    box-shadow: 0 14px 34px color-mix(in oklch, var(--ink) 10%, transparent);
   }
 
   /* Staggered fade-up for grid items */
@@ -162,4 +170,17 @@
     background: linear-gradient(90deg, var(--primary), var(--secondary));
     border-radius: 999px;
   }
+}
+
+/* Seller pages render <CreatorNav/>, which shows a fixed sidebar on large screens */
+@media (min-width: 1024px) {
+  body:has([data-creator-shell]) #app-main { padding-left: 16rem; }
+  body:has([data-creator-shell]) footer { padding-left: 16rem; }
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up { animation: none; }
 }

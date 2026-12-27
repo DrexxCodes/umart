@@ -87,6 +87,6 @@ export async function GET(
     )
   } catch (error: any) {
     console.error('Error fetching messages:', error)
-    return NextResponse.json({ success: false, error: error.message || 'Failed to fetch messages' }, { status: 500 })
+    return NextResponse.json({ success: false, error: 'Failed to fetch messages' }, { status: 500 })
   }
 }

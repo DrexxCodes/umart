@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
 
 // ── GET /admin/api/users ────────────────────────────────────────────────────
 // Query params:
@@ -78,6 +80,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { uid, action, value } = body
+    after(() => invalidate(NS.user(String(uid))))
 
     if (!uid || !action) {
       return NextResponse.json(

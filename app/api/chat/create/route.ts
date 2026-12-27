@@ -4,57 +4,73 @@ import { Timestamp, FieldValue } from 'firebase-admin/firestore'
 
 export async function POST(req: NextRequest) {
   try {
-    const { userId, sellerId, productId, productName } = await req.json()
+    const body = await req.json()
+    const { userId, productId } = body
+    let { sellerId, productName } = body
     const authHeader = req.headers.get('authorization')
 
-    if (!authHeader || !userId || !sellerId) {
-      return NextResponse.json(
-        { success: false, error: 'Missing required fields' },
-        { status: 400 }
-      )
+    if (!authHeader || !userId) {
+      return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 })
     }
 
-    const token = authHeader.replace('Bearer ', '')
-    const decodedToken = await adminAuth.verifyIdToken(token)
-
-    if (decodedToken.uid !== userId) {
+    let uid: string
+    try {
+      uid = (await adminAuth.verifyIdToken(authHeader.replace('Bearer ', ''))).uid
+    } catch {
+      return NextResponse.json({ success: false, error: 'Invalid or expired token' }, { status: 401 })
+    }
+    if (uid !== userId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 })
     }
 
+    // The product decides who the seller is — never the request body
+    let aiEnabled = false
     if (productId) {
-      const productDoc = await adminDb.collection('products').doc(productId).get()
-      if (productDoc.exists && productDoc.data()?.flagged === true) {
+      const productData = (await adminDb.collection('products').doc(String(productId)).get()).data()
+      if (!productData) {
+        return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 })
+      }
+      if (productData.flagged === true) {
         return NextResponse.json(
           { success: false, error: 'This listing has been flagged by the platform and is currently unavailable.' },
           { status: 403 }
         )
       }
+      sellerId = productData.userId
+      productName = productData.title ?? productName
+      aiEnabled = productData.aiConfig?.enabled === true
     }
 
-    // Check if chat already exists
+    if (!sellerId || sellerId === userId) {
+      return NextResponse.json({ success: false, error: 'You cannot start this chat' }, { status: 400 })
+    }
+
     const existingChat = await adminDb
       .collection('chats')
       .where('participantIds', 'array-contains', userId)
       .get()
 
-    for (const doc of existingChat.docs) {
-      const data = doc.data()
-      if (data.participantIds.includes(sellerId)) {
-        return NextResponse.json(
-          { success: true, data: { chatId: doc.id }, message: 'Chat already exists' },
-          { status: 200 }
-        )
-      }
-    }
+    const existing = existingChat.docs.find((d) => {
+      const data = d.data()
+      return data.participantIds.includes(sellerId) && data.creatorId === sellerId
+    })
 
-    // Resolve AI config from product if available
-    let aiEnabled = false
-    if (productId) {
-      const productDoc = await adminDb.collection('products').doc(productId).get()
-      if (productDoc.exists) {
-        const productData = productDoc.data()
-        aiEnabled = productData?.aiConfig?.enabled === true
+    if (existing) {
+      // Same pair, different product: point the chat (and the AI) at the new one
+      if (productId && existing.data().productId !== productId) {
+        await existing.ref.update({
+          productId,
+          productName: productName || null,
+          aiEnabled,
+          aiState: FieldValue.delete(),
+          productSince: Timestamp.now(),
+          updatedAt: Timestamp.now(),
+        })
       }
+      return NextResponse.json(
+        { success: true, data: { chatId: existing.id }, message: 'Chat already exists' },
+        { status: 200 }
+      )
     }
 
     const chatRef = adminDb.collection('chats').doc()
@@ -107,7 +123,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Error creating chat:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to create chat' },
+      { success: false, error: 'Failed to create chat' },
       { status: 500 }
     )
   }

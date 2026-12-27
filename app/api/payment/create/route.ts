@@ -3,6 +3,7 @@ import { sendPushToUser } from '@/lib/fcm'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { Timestamp, FieldValue } from 'firebase-admin/firestore'
+import { invalidate, NS } from '@/lib/cache'
 
 const PLATFORM_FEE_PERCENTAGE = 0.025
 const PLATFORM_FEE_BASE = 100
@@ -16,7 +17,7 @@ interface InvoiceItem {
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`payment-create:${ip}`, { limit: 20, windowSeconds: 60 })
+  const rl = await rateLimit(`payment-create:${ip}`, { limit: 20, windowSeconds: 60 })
   if (!rl.success) {
     return NextResponse.json({ success: false, error: 'Too many requests.' }, { status: 429 })
   }
@@ -73,7 +74,11 @@ export async function POST(req: NextRequest) {
     }
 
     for (const item of items as InvoiceItem[]) {
-      if (!item.productId || !item.productName || !item.quantity || item.price == null) {
+      if (
+        !item.productId || !item.productName ||
+        !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000 ||
+        typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0 || item.price > 1e9
+      ) {
         return NextResponse.json(
           { success: false, error: 'Each item must have productId, productName, quantity, and price' },
           { status: 400 }
@@ -83,7 +88,10 @@ export async function POST(req: NextRequest) {
 
     // ── Payment ban check ────────────────────────────────────────────────────
     const sellerDoc = await adminDb.collection('users').doc(sellerId).get()
-    if (sellerDoc.exists && sellerDoc.data()?.restrictions?.isPaymentBanned === true) {
+    if (sellerDoc.data()?.roles?.isCreator !== true) {
+      return NextResponse.json({ success: false, error: 'Only sellers can create invoices' }, { status: 403 })
+    }
+    if (sellerDoc.data()?.restrictions?.isPaymentBanned === true) {
       return NextResponse.json(
         { success: false, error: 'This account cannot create payments. Please contact support.' },
         { status: 403 }
@@ -184,6 +192,7 @@ export async function POST(req: NextRequest) {
     )
 
     await batch.commit()
+    await invalidate(NS.dashboard(sellerId))
 
     try {
       const nigerianTime = new Date(Date.now() + 60 * 60 * 1000)
@@ -233,7 +242,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Error creating invoice:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to create invoice' },
+      { success: false, error: 'Failed to create invoice' },
       { status: 500 }
     )
   }

@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase-admin';
+import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { invalidate, NS } from '@/lib/cache';
 import { Timestamp } from 'firebase-admin/firestore';
 
 export async function POST(request: NextRequest) {
   try {
-    const uid = request.headers.get('x-user-id');
-    const { dob, nin } = await request.json();
-
-    if (!uid) {
-      return NextResponse.json(
-        { message: 'Unauthorized' },
-        { status: 401 }
-      );
+    let uid: string;
+    try {
+      uid = (await adminAuth.verifyIdToken(request.headers.get('authorization')?.substring(7) ?? '')).uid;
+    } catch {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
+    const { dob, nin } = await request.json();
 
     if (!dob || !nin) {
       return NextResponse.json(
@@ -49,13 +48,14 @@ export async function POST(request: NextRequest) {
       updatedAt: Timestamp.now(),
     });
 
+    await invalidate(NS.user(uid));
     const updatedDoc = await userRef.get();
 
     return NextResponse.json(updatedDoc.data(), { status: 200 });
   } catch (error) {
     console.error('Become seller error:', error);
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : 'Internal server error' },
+      { message: 'Internal server error' },
       { status: 500 }
     );
   }

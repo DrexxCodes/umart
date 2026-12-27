@@ -1,5 +1,6 @@
-// Simple in-memory rate limiter for Next.js API routes
-// Uses a sliding window per IP address
+// lib/rate-limit.ts — fixed-window rate limiter.
+// Shared across instances through Redis; falls back to in-memory when unavailable.
+import { getRedis } from './redis'
 
 interface RateLimitEntry {
   count: number
@@ -8,13 +9,12 @@ interface RateLimitEntry {
 
 const store = new Map<string, RateLimitEntry>()
 
-// Clean up old entries every 5 minutes to prevent memory bloat
 setInterval(() => {
   const now = Date.now()
   for (const [key, entry] of store.entries()) {
     if (entry.resetAt < now) store.delete(key)
   }
-}, 5 * 60 * 1000)
+}, 5 * 60 * 1000).unref?.()
 
 export interface RateLimitOptions {
   /** Max requests in the window */
@@ -30,44 +30,45 @@ export interface RateLimitResult {
   resetAt: number
 }
 
-export function rateLimit(
+// INCR + set expiry atomically; returns [count, ttlMs]
+const SCRIPT = `
+local c = redis.call('incr', KEYS[1])
+local t = redis.call('pttl', KEYS[1])
+if t < 0 then redis.call('pexpire', KEYS[1], ARGV[1]) t = tonumber(ARGV[1]) end
+return {c, t}
+`
+
+export async function rateLimit(
   identifier: string,
-  { limit, windowSeconds }: RateLimitOptions
-): RateLimitResult {
-  const now = Date.now()
+  { limit, windowSeconds }: RateLimitOptions,
+): Promise<RateLimitResult> {
   const windowMs = windowSeconds * 1000
-  const key = identifier
+  const redis = getRedis()
 
-  let entry = store.get(key)
+  if (redis) {
+    try {
+      const [count, ttl] = (await redis.eval(SCRIPT, 1, `um:rl:${identifier}`, windowMs)) as [number, number]
+      return { success: count <= limit, limit, remaining: Math.max(0, limit - count), resetAt: Date.now() + ttl }
+    } catch {
+      // fall through to memory
+    }
+  }
 
+  const now = Date.now()
+  let entry = store.get(identifier)
   if (!entry || entry.resetAt < now) {
-    // New window
-    entry = { count: 1, resetAt: now + windowMs }
-    store.set(key, entry)
-    return { success: true, limit, remaining: limit - 1, resetAt: entry.resetAt }
+    entry = { count: 0, resetAt: now + windowMs }
+    store.set(identifier, entry)
   }
-
   entry.count++
-  store.set(key, entry)
-
-  const remaining = Math.max(0, limit - entry.count)
-  return {
-    success: entry.count <= limit,
-    limit,
-    remaining,
-    resetAt: entry.resetAt,
-  }
+  return { success: entry.count <= limit, limit, remaining: Math.max(0, limit - entry.count), resetAt: entry.resetAt }
 }
 
-/**
- * Extract client IP from Next.js request
- */
+/** Client IP as reported by the hosting proxy (Vercel / nginx set these). */
 export function getClientIp(req: Request): string {
-  const headers = req instanceof Request ? req.headers : (req as any).headers
   return (
-    (headers instanceof Headers
-      ? headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-      : (headers as any)['x-forwarded-for']?.split(',')[0]?.trim()) ??
+    req.headers.get('x-real-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     'unknown'
   )
 }

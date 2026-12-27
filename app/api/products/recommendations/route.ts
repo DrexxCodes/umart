@@ -1,17 +1,7 @@
 // app/api/products/recommendations/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { initializeApp, getApps, cert } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
-
-if (!getApps().length) {
-  try {
-    initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_ADMIN_SDK_KEY || '{}')) })
-  } catch {
-    console.error('Firebase Admin init failed')
-  }
-}
-
-const db = getFirestore()
+import { adminDb as db } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,6 +13,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'category is required' }, { status: 400 })
     }
 
+    const pool = await cached(NS.products, `related:${category}`, 180, async () => {
     const snapshot = await db
       .collection('productCategories')
       .doc(category)
@@ -31,7 +22,7 @@ export async function GET(request: NextRequest) {
       .limit(20) // fetch extra to account for excluded item
       .get()
 
-    const products = snapshot.docs
+    return snapshot.docs
       .map((doc) => {
         const data = doc.data()
         return {
@@ -43,12 +34,12 @@ export async function GET(request: NextRequest) {
           condition: data.condition || '',
         }
       })
-      .filter((p) => p.id !== exclude)
-      .slice(0, 8) // return max 8
+      })
+    const products = pool.filter((p) => p.id !== exclude).slice(0, 8)
 
     return NextResponse.json({ success: true, data: products })
   } catch (error: any) {
     console.error('Recommendations error:', error)
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: 'Failed to load recommendations' }, { status: 500 })
   }
 }

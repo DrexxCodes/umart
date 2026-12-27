@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from 'lucide-react'
+import { auth } from '@/lib/firebase'
 
 interface CustomerData {
   uid: string
@@ -36,8 +37,10 @@ export function CustomerInfo({ onCustomerSelect }: CustomerInfoProps) {
       const isEmail = contactInput.includes('@')
       const queryParam = isEmail ? 'email' : 'phone'
 
+      const token = await auth.currentUser?.getIdToken()
       const response = await fetch(
-        `/api/users/whoami?${queryParam}=${encodeURIComponent(contactInput)}`
+        `/api/users/whoami?${queryParam}=${encodeURIComponent(contactInput)}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       )
 
       const result = await response.json()

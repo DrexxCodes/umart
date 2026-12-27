@@ -8,6 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { cached, invalidate, NS } from '@/lib/cache'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -36,6 +38,7 @@ export async function GET(
     const { id: categoryId } = await params
     const withCount = req.nextUrl.searchParams.get('count') === 'true'
 
+    const data = await cached(NS.categories, `sub:${categoryId}:${withCount}`, 600, async () => {
     const snap = await adminDb
       .collection('productCategories')
       .doc(categoryId)
@@ -74,6 +77,9 @@ export async function GET(
 
     data.sort((a, b) => a.displayName.localeCompare(b.displayName))
 
+    return data
+    })
+
     return NextResponse.json({ success: true, data }, { status: 200 })
   } catch (error: any) {
     console.error('[GET /sub] Error:', error)
@@ -91,6 +97,7 @@ export async function POST(
   req: NextRequest,
   { params }: Params,
 ) {
+  after(() => invalidate(NS.categories, NS.products))
   const adminUid = await resolveAdmin(req)
   if (!adminUid) {
     return NextResponse.json(
@@ -195,6 +202,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: Params,
 ) {
+  after(() => invalidate(NS.categories, NS.products))
   const adminUid = await resolveAdmin(req)
   if (!adminUid) {
     return NextResponse.json(
@@ -255,6 +263,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: Params,
 ) {
+  after(() => invalidate(NS.categories, NS.products))
   const adminUid = await resolveAdmin(req)
   if (!adminUid) {
     return NextResponse.json(

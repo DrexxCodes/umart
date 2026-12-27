@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { Timestamp, FieldValue } from 'firebase-admin/firestore'
+import { effectiveFloor } from '@/lib/ai/negotiation'
+import { after } from 'next/server'
+import { invalidate, NS } from '@/lib/cache'
+
+const subMirror = (category: string, sub: string, productId: string) =>
+  adminDb
+    .collection('productCategories')
+    .doc(category)
+    .collection('sub')
+    .doc(sub)
+    .collection('products')
+    .doc(productId)
 
 // GET: Fetch a specific product
 export async function GET(
@@ -52,7 +64,7 @@ export async function GET(
   } catch (error: any) {
     console.error('Error fetching product:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch product' },
+      { success: false, error: 'Failed to fetch product' },
       { status: 500 }
     )
   }
@@ -85,6 +97,7 @@ export async function PATCH(
     }
 
     const userId = decodedToken.uid
+    after(() => invalidate(NS.products, NS.categories, NS.dashboard(userId)))
     const { productId } = await params
     const body = await req.json()
 
@@ -107,25 +120,25 @@ export async function PATCH(
     const oldCategory = originalData.category
     const newCategory = body.category || oldCategory
 
+    if (!(Number(body.price) > 0) || Number(body.price) > 1e9 || !body.brand) {
+      return NextResponse.json({ success: false, error: 'A brand and a positive price are required' }, { status: 400 })
+    }
+    if (String(newCategory).includes('/')) {
+      return NextResponse.json({ success: false, error: 'Invalid category' }, { status: 400 })
+    }
+
     const title = body.model ? `${body.brand} ${body.model}` : body.brand
 
     // Validate and sanitize Clara's config if provided and enabled
     let aiConfigValue: any
     if (body.aiConfig && typeof body.aiConfig === 'object' && body.aiConfig.enabled === true) {
       const parsedPrice = parseFloat(body.price)
-      const floorVal = typeof body.aiConfig.priceFloor === 'number'
-        ? body.aiConfig.priceFloor
-        : parseFloat(body.aiConfig.priceFloor) || 0
-
       aiConfigValue = {
         enabled: true,
         tone: ['friendly', 'professional', 'playful', 'firm'].includes(body.aiConfig.tone)
           ? body.aiConfig.tone
           : 'friendly',
-        priceFloor:
-          floorVal >= 0 && floorVal <= parsedPrice
-            ? floorVal
-            : Math.round(parsedPrice * 0.75),
+        priceFloor: effectiveFloor(parsedPrice, body.aiConfig.priceFloor),
         faqs: Array.isArray(body.aiConfig.faqs)
           ? body.aiConfig.faqs
               .filter(
@@ -184,15 +197,24 @@ export async function PATCH(
           .collection('products')
           .doc(productId)
       )
-      // Add to new category (set, not update — doc may not exist yet)
+      // Add to new category with the full document
+      const { aiConfig: _previous, subCategory: _oldSub, subCategoryId: _oldSubId, ...base } = originalData
+      const { aiConfig: _next, ...changes } = updateData
       batch.set(
         adminDb
           .collection('productCategories')
           .doc(newCategory)
           .collection('products')
           .doc(productId),
-        { ...updateData, categoryId: newCategory }
+        {
+          ...base,
+          ...changes,
+          ...(body.aiConfig?.enabled === true ? { aiConfig: aiConfigValue } : {}),
+          subCategory: null,
+          categoryId: newCategory,
+        }
       )
+      batch.update(adminDb.collection('products').doc(productId), { subCategory: null })
     } else {
       batch.update(
         adminDb
@@ -204,6 +226,15 @@ export async function PATCH(
       )
     }
 
+    // Keep the sub-category mirror (what sub-category pages read) in step
+    if (originalData.subCategory) {
+      const subRef = subMirror(oldCategory, originalData.subCategory, productId)
+      if ((await subRef.get()).exists) {
+        if (oldCategory !== newCategory) batch.delete(subRef)
+        else batch.update(subRef, updateData)
+      }
+    }
+
     await batch.commit()
 
     return NextResponse.json(
@@ -213,7 +244,7 @@ export async function PATCH(
   } catch (error: any) {
     console.error('Error updating product:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to update product' },
+      { success: false, error: 'Failed to update product' },
       { status: 500 }
     )
   }
@@ -246,6 +277,7 @@ export async function PUT(
     }
 
     const userId = decodedToken.uid
+    after(() => invalidate(NS.products, NS.categories, NS.dashboard(userId)))
     const { productId } = await params
     const { status } = await req.json()
 
@@ -288,6 +320,12 @@ export async function PUT(
       updateData
     )
 
+    const { subCategory } = productDoc.data() as any
+    if (subCategory) {
+      const subRef = subMirror(category, subCategory, productId)
+      if ((await subRef.get()).exists) batch.update(subRef, updateData)
+    }
+
     await batch.commit()
 
     return NextResponse.json(
@@ -297,7 +335,7 @@ export async function PUT(
   } catch (error: any) {
     console.error('Error updating product status:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to update product status' },
+      { success: false, error: 'Failed to update product status' },
       { status: 500 }
     )
   }

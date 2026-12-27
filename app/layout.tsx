@@ -9,6 +9,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/components/auth-provider'
 import { IosInstallPrompt } from '@/components/ios-install-prompt'
 import { ServiceWorkerRegistrar } from '@/components/service-worker-registrar'
+import { FcmPermissionPrompt } from '@/components/fcm-permission-prompt'
 
 const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
@@ -24,9 +25,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
-      { url: '/icon-dark-32x32.png',  media: '(prefers-color-scheme: dark)'  },
-      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icon-192x192.png', type: 'image/png' },
     ],
     apple: '/apple-icon.png',
   },
@@ -53,7 +52,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
             <div className="flex flex-col min-h-screen">
-              <main className="flex-1">
+              <main id="app-main" className="flex-1">
                 {children}
               </main>
               <FooterWrapper />
@@ -61,8 +60,10 @@ export default function RootLayout({
           </AuthProvider>
         </ThemeProvider>
         <Analytics />
-        {/* Registers both the PWA sw.js and firebase-messaging-sw.js */}
+        {/* Registers firebase-messaging-sw.js */}
         <ServiceWorkerRegistrar />
+        {/* Mounted globally so every signed-in device has a push token */}
+        <FcmPermissionPrompt />
         <IosInstallPrompt />
       </body>
     </html>

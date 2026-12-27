@@ -1,37 +1,62 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { adminAuth } from '@/lib/firebase-admin'
+import { rateLimit, getClientIp } from '@/lib/rate-limit'
+import { getUserAccess } from '@/lib/user-access'
 
 async function getUserData(token: string) {
   try {
     const decodedToken = await adminAuth.verifyIdToken(token)
     const uid = decodedToken.uid
 
-    const userDoc = await adminDb.collection('users').doc(uid).get()
-    if (!userDoc.exists) return null
-
-    const userData = userDoc.data()
-    return {
-      uid,
-      roles: userData?.roles || { isCreator: false, isAdmin: false },
-      restrictions: userData?.restrictions || {
-        isBanned: false,
-        isCreatorBanned: false,
-        isPaymentBanned: false,
-      },
-    }
+    const access = await getUserAccess(uid)
+    return access ? { uid, ...access } : null
   } catch (error) {
     console.error('Error verifying token or fetching user:', error)
     return null
   }
 }
 
+// ── API guard rails ─────────────────────────────────────────────────────────
+// Per-IP, per-minute. Deliberately generous: many Nigerian mobile users share an IP.
+const MAX_BODY_BYTES = 1_000_000
+
+function apiTier(pathname: string, method: string): [string, number] {
+  const write = method !== 'GET' && method !== 'HEAD'
+  if (write && (pathname === '/api/users' || pathname.startsWith('/api/referrals'))) return ['signup', 15]
+  if (pathname === '/api/users/whoami') return ['lookup', 30]
+  if (pathname === '/api/receipt') return ['receipt', 30]
+  if (write && /^\/api\/(payment|dispute|become-seller|reports)/.test(pathname)) return ['money', 30]
+  if (pathname.startsWith('/api/chat')) return ['chat', 180]
+  return write ? ['write', 90] : ['read', 300]
+}
+
+async function guardApi(request: NextRequest, pathname: string) {
+  // Signed by the payment providers; throttling would delay settlements
+  if (pathname === '/api/payment/webhook') return NextResponse.next()
+
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+    return NextResponse.json({ success: false, error: 'Request body too large' }, { status: 413 })
+  }
+
+  const [tier, limit] = apiTier(pathname, request.method)
+  const rl = await rateLimit(`api:${tier}:${getClientIp(request)}`, { limit, windowSeconds: 60 })
+  if (!rl.success) {
+    return NextResponse.json(
+      { success: false, error: 'Too many requests. Please slow down.' },
+      { status: 429, headers: { 'Retry-After': String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
+    )
+  }
+  return NextResponse.next()
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  // ── Bypass: auth pages, API routes, static files, and designated error pages
+  if (pathname.startsWith('/api/')) return guardApi(request, pathname)
+
+  // ── Bypass: auth pages, static files, and designated error pages
   if (
     pathname.startsWith('/auth') ||
-    pathname.startsWith('/api') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/static') ||
     pathname === '/banned' ||
@@ -139,5 +164,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|.*\\..*|public).*)',
+    '/api/:path*',
   ],
 }

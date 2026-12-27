@@ -3,6 +3,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { after } from 'next/server'
+import { cached, invalidate, NS } from '@/lib/cache'
 
 // ── GET /api/creator/products/categories ──────────────────────────────────────
 // Public — returns all active product categories ordered by displayName.
@@ -12,6 +14,7 @@ export async function GET(req: NextRequest) {
   try {
     const withCount = req.nextUrl.searchParams.get('count') === 'true'
 
+    const data = await cached(NS.categories, `all:${withCount}`, 600, async () => {
     const snap = await adminDb.collection('productCategories').get()
 
     const data = snap.docs.map((doc) => {
@@ -46,6 +49,9 @@ export async function GET(req: NextRequest) {
 
     data.sort((a, b) => a.displayName.localeCompare(b.displayName))
 
+    return data
+    })
+
     return NextResponse.json({ success: true, data }, { status: 200 })
   } catch (error: any) {
     console.error('[GET /categories] Error:', error)
@@ -69,6 +75,7 @@ export async function GET(req: NextRequest) {
 // Auth: Bearer token; caller must have roles.isAdmin === true.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
+  after(() => invalidate(NS.categories, NS.products))
   // ── 1. Auth ───────────────────────────────────────────────────────────────
   const authHeader = req.headers.get('authorization')
   if (!authHeader?.startsWith('Bearer ')) {
@@ -184,6 +191,7 @@ export async function POST(req: NextRequest) {
 // (Preferred: PATCH /api/creator/products/categories/[id])
 // ─────────────────────────────────────────────────────────────────────────────
 export async function PATCH(req: NextRequest) {
+  after(() => invalidate(NS.categories, NS.products))
   const authHeader = req.headers.get('authorization')
   if (!authHeader?.startsWith('Bearer ')) {
     return NextResponse.json(

@@ -375,10 +375,6 @@ export function TransactionsClient() {
                 {selectedTransaction && (
                   <PaymentButton
                     refId={selectedTransaction.refId}
-                    grandPrice={selectedTransaction.grandPrice}
-                    buyerEmail={selectedTransaction.buyerEmail}
-                    buyerName={selectedTransaction.buyerName}
-                    buyerPhone={selectedTransaction.buyerPhone}
                     label={`Pay ₦${selectedTransaction.grandPrice.toLocaleString()}`}
                     onMounting={() => { setPayScreen('loading'); setPayDialogOpen(false) }}
                     onClose={() => { setPayScreen('closed'); setPayDialogOpen(true) }}
@@ -436,10 +432,6 @@ export function TransactionsClient() {
                 {selectedTransaction && (
                   <PaymentButton
                     refId={selectedTransaction.refId}
-                    grandPrice={selectedTransaction.grandPrice}
-                    buyerEmail={selectedTransaction.buyerEmail}
-                    buyerName={selectedTransaction.buyerName}
-                    buyerPhone={selectedTransaction.buyerPhone}
                     label="Try Again"
                     onMounting={() => { setPayScreen('loading'); setPayDialogOpen(false) }}
                     onClose={() => { setPayScreen('closed'); setPayDialogOpen(true) }}

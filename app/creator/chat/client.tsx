@@ -3,12 +3,11 @@
 import { useState, useEffect } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ChatList } from '@/app/chat/components/ChatList'
 import { ChatArea } from '@/app/chat/components/ChatArea'
 import { ChevronLeft, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { FcmPermissionPrompt } from '@/components/fcm-permission-prompt'
 import { Card } from '@/components/ui/card'
 
 export function CreatorChatClient() {
@@ -18,6 +17,17 @@ export function CreatorChatClient() {
   const [loading, setLoading] = useState(true)
   const [showChatListMobile, setShowChatListMobile] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const searchParams = useSearchParams()
+
+  // Opened from a push notification: /creator/chat?chatId=…
+  useEffect(() => {
+    const openId = searchParams.get('chatId')
+    if (openId) {
+      setSelectedChatId(openId)
+      setShowChatListMobile(false)
+      router.replace('/creator/chat')
+    }
+  }, [router, searchParams])
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(
@@ -51,7 +61,7 @@ export function CreatorChatClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100vh-60px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-64px)]">
         <div className="text-center">
           <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-muted-foreground">Loading chat...</p>
@@ -62,7 +72,7 @@ export function CreatorChatClient() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100vh-60px)] p-4">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-64px)] p-4">
         <Card className="p-6 max-w-md">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
@@ -81,14 +91,14 @@ export function CreatorChatClient() {
 
   if (!isAuthenticated) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100vh-60px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-64px)]">
         <p className="text-muted-foreground">Redirecting to login...</p>
       </div>
     )
   }
 
   return (
-    <div className="h-[calc(100vh-60px)] bg-background">
+    <div className="h-[calc(100dvh-64px)] bg-background">
       {/* Mobile View */}
       <div className="md:hidden h-full">
         {showChatListMobile ? (
@@ -129,7 +139,6 @@ export function CreatorChatClient() {
           <ChatArea chatId={selectedChatId} showTakeoverButton />
         </div>
       </div>
-      <FcmPermissionPrompt />
     </div>
   )
 }

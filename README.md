@@ -1,6 +1,6 @@
 # U Mart (uHomes Mart)
 
-A full-stack escrow marketplace built with **Next.js 16**, **Firebase**, **Credo** and **Paystack**, designed for students and communities.
+A full-stack escrow marketplace built with **Next.js 16**, **Firebase**, **Paystack**, designed for students and communities.
 
 ---
 
@@ -14,7 +14,7 @@ A full-stack escrow marketplace built with **Next.js 16**, **Firebase**, **Credo
 | Database     | Firestore (Firebase Admin SDK server-side, client SDK for auth only) |
 | Storage      | Firebase Storage + Cloudinary (product images)                       |
 | Push Notifs  | Firebase Cloud Messaging (FCM)                                       |
-| Payments     | Credo (checkout), Paystack (payouts & refunds)                       |
+| Payments     | Paystack (checkout, payouts & refunds)                       |
 | Charts       | Recharts                                                             |
 | AI Negotiator| Claude (Anthropic) — Clara AI on product pages                      |
 | Linting      | Biome                                                                |
@@ -39,8 +39,7 @@ cp .env.example .env.local
 
 See `.env.example` for the full list of required variables, including:
 - Firebase (client + Admin SDK)
-- Credo payment keys & webhook token
-- Paystack secret key
+- Paystack secret and public keys
 - Cloudinary upload preset
 - FCM VAPID key
 - Internal API secret
@@ -74,7 +73,7 @@ app/
 │   ├── creator/
 │   │   └── products/categories/  # CRUD for product categories
 │   ├── fcm/register/    # Register / remove FCM device tokens
-│   ├── payment/webhook/ # Credo webhook handler (SHA-512 signature verified)
+│   ├── payment/webhook/ # Paystack webhook handler (HMAC signature verified)
 │   ├── referrals/       # Create referral codes + track signups
 │   └── users/           # User profile, cookies, me, logout
 │
@@ -93,10 +92,10 @@ app/
 ## Key Features
 
 ### Escrow Payments
-Buyers pay via Credo; funds are held until the buyer confirms receipt. Sellers then request withdrawal via Paystack.
+Buyers pay via Paystack; funds are held until the buyer confirms receipt. Sellers then request withdrawal via Paystack.
 
-### Credo Webhook Security
-Webhook signatures are verified using `SHA-512(webhookToken + businessCode)` and compared against the `x-credo-signature` header. Configure `CREDO_WEBHOOK_TOKEN` and `CREDO_BUSINESS_CODE` in `.env.local`.
+### Paystack Webhook Security
+Set the webhook URL in the Paystack dashboard to `/api/payment/webhook`. Signatures are an HMAC SHA-512 of the body using `PAYSTACK_SECRET_KEY` (`x-paystack-signature`), and every charge is re-verified with Paystack before an invoice is marked paid.
 
 ### Firebase Cloud Messaging (Push Notifications)
 - **`FcmPermissionPrompt`** — shown on chat pages; asks the user to allow notifications and registers their FCM token via `/api/fcm/register`.
@@ -152,7 +151,7 @@ Sellers can configure an AI negotiator on their product edit page — set a floo
 | GET | `/api/creator/products/categories` | Public | List all product categories |
 | POST | `/api/creator/products/categories` | Admin | Create a new category |
 | PATCH | `/api/creator/products/categories?id=` | Admin | Update a category |
-| POST | `/api/payment/webhook` | Credo signature | Handle Credo payment events |
+| POST | `/api/payment/webhook` | Paystack signature | Handle Paystack charge and transfer events |
 | POST | `/api/fcm/register` | Bearer | Register FCM device token |
 | DELETE | `/api/fcm/register` | Bearer | Remove FCM device token |
 | GET | `/api/referrals?code=` | Public | Verify referral code |

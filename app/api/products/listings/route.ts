@@ -1,6 +1,7 @@
 // app/api/products/listing/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
 
 // Hardcoded categories — update to match your Firestore category IDs
 const CATEGORIES = [
@@ -20,6 +21,7 @@ const PRODUCTS_PER_CATEGORY = 3
 
 export async function GET(request: NextRequest) {
   try {
+    const products = await cached(NS.products, 'listings', 120, async () => {
     // Fetch 3 active products from each category in parallel
     const categoryFetches = CATEGORIES.map(async (categoryId) => {
       try {
@@ -51,7 +53,8 @@ export async function GET(request: NextRequest) {
     })
 
     const results = await Promise.all(categoryFetches)
-    const products = results.flat()
+    return results.flat()
+    })
 
     return NextResponse.json(
       { success: true, data: products, total: products.length },
@@ -67,7 +70,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error('Listing fetch error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch listings' },
+      { success: false, error: 'Failed to fetch listings' },
       { status: 500 }
     )
   }

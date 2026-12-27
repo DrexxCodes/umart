@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,10 +20,9 @@ export async function GET(req: NextRequest) {
 
     const uid = decodedToken.uid
 
+    const payload = await cached(NS.dashboard(uid), 'summary', 60, async () => {
     const userDoc = await adminDb.collection('users').doc(uid).get()
-    if (!userDoc.exists) {
-      return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 })
-    }
+    if (!userDoc.exists) return null
 
     const user = userDoc.data()!
 
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     const recentProducts = productsSnap.docs.map((doc) => {
       const d = doc.data()
       return {
-        id: d.id,
+        id: doc.id,
         title: d.title,
         price: d.price,
         status: d.status,
@@ -48,23 +48,38 @@ export async function GET(req: NextRequest) {
     })
 
     const txRefs: { refId: string; type: string }[] = user.transactionRefs ?? []
-    const salesRefs = txRefs.filter((t) => t.type === 'sale').slice(-5).reverse()
+    // Latest 60 sales, newest first — one batched read feeds the table and both charts
+    const saleIds = txRefs.filter((t) => t.type === 'sale').slice(-60).reverse().map((t) => t.refId)
+    const saleDocs = saleIds.length
+      ? await adminDb.getAll(...saleIds.map((id) => adminDb.collection('references').doc(id)))
+      : []
 
-    const recentTransactions = await Promise.all(
-      salesRefs.map(async ({ refId }) => {
-        const txDoc = await adminDb.collection('references').doc(refId).get()
-        if (!txDoc.exists) return null
-        const tx = txDoc.data()!
+    const sales = saleDocs
+      .filter((d) => d.exists)
+      .map((d) => {
+        const tx = d.data()!
         return {
-          refId,
+          refId: d.id,
           grandPrice: tx.grandPrice,
           sellerPayout: tx.sellerPayout,
-          status: tx.status,
+          status: tx.status as string,
           buyerName: tx.buyerName ?? null,
-          createdAt: tx.createdAt?.toDate?.()?.toISOString() ?? null,
+          createdAt: (tx.createdAt?.toDate?.()?.toISOString() ?? null) as string | null,
         }
       })
-    )
+    const recentTransactions = sales.slice(0, 5)
+
+    // Payouts per day (Nigeria time) over the last 14 days
+    const dayKey = (ms: number) => new Date(ms + 3_600_000).toISOString().slice(0, 10)
+    const totals = new Map<string, number>()
+    for (let i = 13; i >= 0; i--) totals.set(dayKey(Date.now() - i * 86_400_000), 0)
+    const counts = new Map<string, number>()
+    for (const sale of sales) {
+      counts.set(sale.status, (counts.get(sale.status) ?? 0) + 1)
+      if (sale.status !== 'paid' || !sale.createdAt) continue
+      const key = dayKey(Date.parse(sale.createdAt))
+      if (totals.has(key)) totals.set(key, totals.get(key)! + (sale.sellerPayout ?? 0))
+    }
 
     const payload = {
       displayName:          user.displayName          ?? null,
@@ -77,14 +92,22 @@ export async function GET(req: NextRequest) {
       totalEscrowPaid:      user.totalEscrowPaid      ?? 0,
       totalEscrowPaidCount: user.totalEscrowPaidCount ?? 0,
       recentProducts,
-      recentTransactions: recentTransactions.filter(Boolean),
+      recentTransactions,
+      salesSeries: [...totals].map(([date, total]) => ({ date, total })),
+      statusBreakdown: [...counts].map(([status, count]) => ({ status, count })),
+    }
+    return payload
+    })
+
+    if (!payload) {
+      return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 })
     }
 
     return NextResponse.json({ success: true, data: payload }, { status: 200 })
   } catch (error: any) {
     console.error('[api/creator] Error fetching seller data:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch creator data' },
+      { success: false, error: 'Failed to fetch creator data' },
       { status: 500 }
     )
   }

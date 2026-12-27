@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error('[withdraw GET] Error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to check withdrawal status' },
+      { success: false, error: 'Failed to check withdrawal status' },
       { status: 500 }
     )
   }
@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
 // Does NOT mark reference.withdrawn = true until admin sets status = 'completed'.
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
-  const rl = rateLimit(`withdraw:${ip}`, { limit: 5, windowSeconds: 60 })
+  const rl = await rateLimit(`withdraw:${ip}`, { limit: 5, windowSeconds: 60 })
   if (!rl.success) {
     return NextResponse.json(
       { success: false, error: 'Too many requests. Please wait before trying again.' },
@@ -221,7 +221,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('[withdraw POST] Error:', error)
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to submit withdrawal' },
+      { success: false, error: 'Failed to submit withdrawal' },
       { status: 500 }
     )
   }

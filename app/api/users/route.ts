@@ -1,14 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { uid, username, fullname, email, phone } = body
+    // The account must already exist in Firebase Auth; the token proves who is asking
+    const bearer = request.headers.get('authorization')
+    let decoded
+    try {
+      decoded = await adminAuth.verifyIdToken(bearer?.substring(7) ?? '')
+    } catch {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+    }
 
-    if (!uid || !username || !fullname || !email || !phone) {
+    const body = await request.json()
+    const clean = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 120) : '')
+    const uid = decoded.uid
+    const email = decoded.email ?? clean(body.email)
+    const username = clean(body.username)
+    const fullname = clean(body.fullname)
+    const phone = clean(body.phone)
+
+    if (!username || !fullname || !email || !phone) {
       return NextResponse.json(
         { message: 'Missing required fields' },
         { status: 400 }
@@ -33,7 +46,15 @@ export async function POST(request: NextRequest) {
       },
     }
 
-    await adminDb.collection('users').doc(uid).set(userDoc)
+    // create() fails if the profile exists, so roles and bans can never be reset
+    try {
+      await adminDb.collection('users').doc(uid).create(userDoc)
+    } catch (err: any) {
+      if (err.code === 6) {
+        return NextResponse.json({ message: 'Profile already exists' }, { status: 409 })
+      }
+      throw err
+    }
 
     // ── Admin analytics — Nigerian timezone (WAT = UTC+1) ─────────────────────
     // Separate try/catch: analytics failure must never block user creation.
@@ -98,7 +119,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Error creating user:', error)
     return NextResponse.json(
-      { message: 'Failed to create user', error: error.message },
+      { message: 'Failed to create user' },
       { status: 500 }
     )
   }
@@ -134,34 +155,13 @@ export async function GET(request: NextRequest) {
           { status: 401 }
         )
       }
-    } else {
-      const uid = request.nextUrl.searchParams.get('uid')
-
-      if (!uid) {
-        return NextResponse.json(
-          { success: false, message: 'Authentication required or UID parameter required' },
-          { status: 400 }
-        )
-      }
-
-      const userDoc = await adminDb.collection('users').doc(uid).get()
-
-      if (!userDoc.exists) {
-        return NextResponse.json(
-          { success: false, message: 'User not found' },
-          { status: 404 }
-        )
-      }
-
-      return NextResponse.json(
-        { success: true, data: userDoc.data() },
-        { status: 200 }
-      )
     }
+
+    return NextResponse.json({ success: false, message: 'Authentication required' }, { status: 401 })
   } catch (error: any) {
     console.error('Error fetching user:', error)
     return NextResponse.json(
-      { success: false, message: 'Failed to fetch user', error: error.message },
+      { success: false, message: 'Failed to fetch user' },
       { status: 500 }
     )
   }

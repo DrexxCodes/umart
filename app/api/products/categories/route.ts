@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
+import { cached, NS } from '@/lib/cache'
+import { toPublicProduct } from '@/lib/public-product'
+import { intParam, cacheKey } from '@/lib/query-params'
+
+const PARAMS = ['category', 'sub', 'q', 'minPrice', 'maxPrice', 'location', 'maxAge', 'color', 'size', 'gender', 'limit']
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,7 +18,7 @@ export async function GET(request: NextRequest) {
     const color = searchParams.get('color') || ''
     const size = searchParams.get('size') || ''
     const gender = searchParams.get('gender') || ''
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 20
+    const limit = intParam(searchParams.get('limit'), 20, 1, 100)
 
     // Validate category parameter
     if (!category) {
@@ -23,6 +28,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
+    const products = await cached(NS.products, `cat-search:${cacheKey(searchParams, PARAMS)}`, 90, async () => {
     // Build base query for products in this category
     let productsQuery = adminDb
       .collection('products')
@@ -44,12 +50,12 @@ export async function GET(request: NextRequest) {
 
     const snapshot = await productsQuery.limit(100).get()
 
-    let products = snapshot.docs
+    return snapshot.docs
       .map((doc: { data: () => any; id: any }) => {
         const data = doc.data()
         return {
           id: doc.id,
-          ...data,
+          ...toPublicProduct(data),
           createdAt: data.createdAt?.toDate?.() || data.createdAt,
         }
       })
@@ -110,6 +116,7 @@ export async function GET(request: NextRequest) {
         return dateB - dateA
       })
       .slice(0, limit)
+    })
 
     // Extract filter options from filtered products for dynamic suggestions
     const filterOptions = extractFilterOptions(products)
@@ -123,7 +130,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error('Category products search error:', error)
     return NextResponse.json(
-      { error: error.message || 'Failed to search products in category' },
+      { error: 'Failed to search products in category' },
       { status: 500 }
     )
   }
