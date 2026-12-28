@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
+import { createSessionCookie, SESSION_MAX_AGE_SECONDS } from '@/lib/session'
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,19 +14,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const cookieOptions = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax' as const,
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-      path: '/',
+    let session: string
+    try {
+      session = await createSessionCookie(token)
+    } catch {
+      return NextResponse.json({ error: 'Invalid or expired token' }, { status: 401 })
     }
 
-    // Set cookies - use __session for Firebase token
     const cookieStore = await cookies()
-    
-    // Store the Firebase ID token in __session cookie
-    cookieStore.set('__session', token, cookieOptions)
+    cookieStore.set('__session', session, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: SESSION_MAX_AGE_SECONDS,
+      path: '/',
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -41,6 +44,7 @@ export async function DELETE() {
   try {
     const cookieStore = await cookies()
     cookieStore.delete('__session')
+    cookieStore.delete('__isCreator')
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error clearing session cookie:', error)

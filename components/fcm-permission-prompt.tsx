@@ -45,6 +45,18 @@ export function FcmPermissionPrompt() {
     return () => clearTimeout(t)
   }, [signedIn])
 
+  // Tokens can rotate while the app sleeps: save the current one on each return
+  useEffect(() => {
+    if (!signedIn) return
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && window.Notification?.permission === 'granted') {
+        registerTokenSilently()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [signedIn])
+
   // ── Listen for foreground messages → show as Sonner toasts ───────────────
   // onMessage only fires when the FCM SW controls the current page (scope '/').
   // That's now guaranteed by ServiceWorkerRegistrar.
@@ -57,7 +69,7 @@ export function FcmPermissionPrompt() {
         const body  = payload.data?.body  ?? ''
         const url   = payload.data?.url   ?? '/chat'
         // Already looking at this conversation — the message is on screen
-        if (url === window.location.pathname + window.location.search) return
+        if (payload.data?.chatId && payload.data.chatId === document.body.dataset.openChat) return
         toast(title, {
           id: payload.data?.tag,
           description: body,

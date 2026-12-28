@@ -43,6 +43,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 })
     }
 
+    // Clara and the seller are never both active: until the seller takes over they only read
+    if (userId === chatData.creatorId && chatData.aiEnabled === true && !chatData.humanTookOver) {
+      return NextResponse.json(
+        { success: false, error: 'Clara is handling this chat. Take over to reply.' },
+        { status: 409 },
+      )
+    }
+
     // Fetch sender info in parallel with the chat read already done above
     const senderDoc = await adminDb.collection('users').doc(userId).get()
     const senderName = senderDoc.data()?.fullname || 'User'

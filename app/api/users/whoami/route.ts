@@ -1,3 +1,4 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { cookies } from 'next/headers'
@@ -119,7 +120,7 @@ export async function GET(req: NextRequest) {
       }
 
       try {
-        decodedToken = await adminAuth.verifyIdToken(token)
+        decodedToken = await verifySession(token)
       } catch (error: any) {
         return NextResponse.json(
           { 

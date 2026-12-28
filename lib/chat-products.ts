@@ -21,3 +21,16 @@ export function addChatProduct(list: ChatProduct[], next: ChatProduct): ChatProd
     ? list.map((p) => (p.id === next.id ? next : p))
     : [...list, next]
 }
+
+export interface ListedChatProduct extends ChatProduct {
+  /** False once the listing is deleted, inactive or flagged */
+  available: boolean
+  current: boolean
+}
+
+export interface ChatProductsResponse {
+  /** Discussed in this conversation, newest first */
+  products: ListedChatProduct[]
+  /** Buyers only: what they asked other sellers about */
+  others: Array<{ chatId: string; sellerName: string; products: ListedChatProduct[] }>
+}

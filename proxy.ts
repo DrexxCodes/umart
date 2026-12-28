@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { adminAuth } from '@/lib/firebase-admin'
+import { verifySession } from '@/lib/session'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { getUserAccess } from '@/lib/user-access'
 
+// 'signed-out' and 'unavailable' must stay apart: a database hiccup is no reason
+// to throw away a good login.
 async function getUserData(token: string) {
+  let uid: string
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token)
-    const uid = decodedToken.uid
-
+    uid = (await verifySession(token)).uid
+  } catch {
+    return 'signed-out' as const
+  }
+  try {
     const access = await getUserAccess(uid)
-    return access ? { uid, ...access } : null
+    return access ? { uid, ...access } : ('signed-out' as const)
   } catch (error) {
-    console.error('Error verifying token or fetching user:', error)
-    return null
+    console.error('Error fetching user access:', error)
+    return 'unavailable' as const
   }
 }
 
@@ -79,11 +84,13 @@ export async function proxy(request: NextRequest) {
   if (authToken && !isProtectedRoute) {
     const userData = await getUserData(authToken)
     const response = NextResponse.next()
-    response.cookies.set('__isCreator', String(userData?.roles.isCreator ?? false), {
-      httpOnly: false,   // must be readable by client JS
-      sameSite: 'lax',
-      path: '/',
-    })
+    if (userData !== 'unavailable') {
+      response.cookies.set('__isCreator', String(userData !== 'signed-out' && userData.roles.isCreator), {
+        httpOnly: false,   // must be readable by client JS
+        sameSite: 'lax',
+        path: '/',
+      })
+    }
     return response
   }
 
@@ -91,16 +98,22 @@ export async function proxy(request: NextRequest) {
     // No token → redirect to login with return path
     if (!authToken) {
       const loginUrl = new URL('/auth/login', request.url)
-      loginUrl.searchParams.set('redirect', pathname)
+      loginUrl.searchParams.set('redirect', pathname + request.nextUrl.search)
       return NextResponse.redirect(loginUrl)
     }
 
     const userData = await getUserData(authToken)
 
-    if (!userData) {
-      // Invalid/expired token — clear cookies and send to login
+    if (userData === 'unavailable') {
+      // Chat checks access again in its APIs; role-gated areas wait for the database
+      if (pathname.startsWith('/chat') || pathname.startsWith('/dashboard')) return NextResponse.next()
+      return new NextResponse('Temporarily unavailable. Please refresh.', { status: 503 })
+    }
+
+    if (userData === 'signed-out') {
+      // Invalid/expired session — clear cookies and send to login
       const response = NextResponse.redirect(
-        new URL(`/auth/login?redirect=${encodeURIComponent(pathname)}`, request.url)
+        new URL(`/auth/login?redirect=${encodeURIComponent(pathname + request.nextUrl.search)}`, request.url)
       )
       response.cookies.delete('__session')
       response.cookies.delete('__isCreator')

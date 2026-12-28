@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { unregisterPush } from '@/lib/push-client'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Loader2, User, Mail, Phone, Calendar, Shield, Ban } from 'lucide-react'
@@ -264,6 +265,8 @@ export function ProfileClient() {
               variant="destructive"
               onClick={async () => {
                 try {
+                  await unregisterPush()
+
                   // Clear server-side cookies
                   await fetch('/api/users/logout', {
                     method: 'POST',

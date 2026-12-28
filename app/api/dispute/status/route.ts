@@ -1,6 +1,7 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
-import { adminDb, adminAuth } from '@/lib/firebase-admin'
+import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { createRecipient, initiateTransfer } from '@/lib/paystack'
 
@@ -8,7 +9,7 @@ async function verifyAdmin(req: NextRequest): Promise<{ uid: string } | null> {
   const token = req.cookies.get('__session')?.value
   if (!token) return null
   try {
-    const decoded = await adminAuth.verifyIdToken(token)
+    const decoded = await verifySession(token, true)
     const userDoc = await adminDb.collection('users').doc(decoded.uid).get()
     if (!userDoc.data()?.roles?.isAdmin) return null
     return { uid: decoded.uid }

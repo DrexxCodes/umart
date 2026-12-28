@@ -1,7 +1,8 @@
 // app/api/admin/inventory/route.ts
 
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
-import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { after } from 'next/server'
 import { invalidate, NS } from '@/lib/cache'
@@ -11,7 +12,7 @@ async function verifyAdmin(request: NextRequest): Promise<{ uid: string } | null
   const token = request.cookies.get('__session')?.value
   if (!token) return null
   try {
-    const decoded = await adminAuth.verifyIdToken(token)
+    const decoded = await verifySession(token, true)
     const userDoc = await adminDb.collection('users').doc(decoded.uid).get()
     if (!userDoc.exists || userDoc.data()?.roles?.isAdmin !== true) return null
     return { uid: decoded.uid }

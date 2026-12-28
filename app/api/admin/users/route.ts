@@ -1,3 +1,4 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -8,7 +9,7 @@ async function verifyAdmin(request: NextRequest): Promise<string | null> {
   const token = request.cookies.get('__session')?.value
   if (!token) return null
   try {
-    const { uid } = await adminAuth.verifyIdToken(token)
+    const { uid } = await verifySession(token, true)
     const snap = await adminDb.collection('users').doc(uid).get()
     return snap.data()?.roles?.isAdmin === true ? uid : null
   } catch {

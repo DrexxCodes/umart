@@ -121,6 +121,7 @@ export function ProductDetailClient({ product }: Props) {
 
   // ── Contact button handler ────────────────────────────────────────────────
   const handleContactSeller = () => {
+    if (!authReady) return // still restoring the login
     if (!currentUser) {
       const loginUrl = new URL('/auth/login', window.location.href)
       loginUrl.searchParams.set('redirect', `${pathname}?contact=true`)

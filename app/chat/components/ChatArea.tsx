@@ -7,7 +7,7 @@ import { getThread, mergeMessages, saveMessages, syncCursor, type CachedMessage 
 import { messagesQuery, toMessage } from '@/lib/chat-sync'
 import { auth, db } from '@/lib/firebase'
 import { convertToDate, getChatDayLabel, getDayKey } from '@/lib/timestamp'
-import { Loader2, ArrowLeftRight } from 'lucide-react'
+import { Loader2, ArrowLeftRight, ChevronLeft } from 'lucide-react'
 import { ChatProducts } from './ChatProducts'
 import type { ChatProduct } from '@/lib/chat-products'
 import { useBubbleSide } from '@/hooks/useBubbleSide'
@@ -20,7 +20,10 @@ type Message = CachedMessage
 
 interface ChatAreaProps {
   chatId?: string
-  showTakeoverButton?: boolean
+  /** Shown as the back button on phones */
+  onBack?: () => void
+  /** Jump to another conversation from the products sheet */
+  onOpenChat?: (chatId: string) => void
 }
 
 interface ChatInfo {
@@ -61,7 +64,7 @@ function groupByDay(messages: Message[]): Array<{ dayKey: string; label: string;
   }))
 }
 
-export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) {
+export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
   const [messages,        setMessages]        = useState<Message[]>([])
   const [loading,         setLoading]         = useState(true)
   const [error,           setError]           = useState('')
@@ -71,7 +74,6 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
   const [participants,    setParticipants]    = useState<ParticipantInfo[]>([])
   const [takeoverLoading, setTakeoverLoading] = useState(false)
 
-  const messagesEndRef      = useRef<HTMLDivElement>(null)
   const scrollContainerRef  = useRef<HTMLDivElement>(null)
   const initialScrollDone   = useRef(false)
   const isFirstLoad         = useRef(true)
@@ -89,9 +91,26 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
   }, [])
 
   // ── Scroll to bottom ──────────────────────────────────────────────────────
+  // Scrolls the message list only. scrollIntoView also scrolls the page, which
+  // slid the header (and its back button) under the navbar on phones.
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
-    messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' })
+    const el = scrollContainerRef.current
+    el?.scrollTo({ top: el.scrollHeight, behavior })
   }, [])
+
+  // Keep the newest message visible when the keyboard opens
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const onResize = () => {
+      const el = scrollContainerRef.current
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
+        requestAnimationFrame(() => scrollToBottom('instant'))
+      }
+    }
+    viewport.addEventListener('resize', onResize)
+    return () => viewport.removeEventListener('resize', onResize)
+  }, [scrollToBottom])
 
   // ── Mark messages as seen while the chat is on screen ─────────────────────
   const markAsSeen = useCallback(async (cId: string) => {
@@ -159,6 +178,8 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
 
     // Never show the previous chat's messages while this one loads
     setMessages([])
+    setChatInfo(null)
+    setParticipants([])
     setLoading(true)
     let cancelled = false
 
@@ -276,9 +297,11 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
         body:    JSON.stringify({ chatId, text }),
       })
       const result = await res.json()
-      if (!result.success) setError('Failed to send message')
-    } catch {
-      setError('Failed to send message')
+      if (!result.success) throw new Error(result.error || 'Failed to send message')
+      setError('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message')
+      throw err // keeps the text in the box
     } finally {
       setMessageSending(false)
     }
@@ -328,10 +351,22 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
     )
   }
 
+  const backButton = onBack && (
+    <button
+      type="button"
+      onClick={onBack}
+      aria-label="Back to conversations"
+      className="-ml-2 flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full active:bg-muted md:hidden"
+    >
+      <ChevronLeft className="h-6 w-6" />
+    </button>
+  )
+
   if (loading && messages.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="flex flex-col items-center gap-3">
+      <div className="flex h-full flex-col">
+        <div className="px-4 py-1 md:hidden">{backButton}</div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">Loading messages…</p>
         </div>
@@ -339,10 +374,10 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
     )
   }
 
-  const isAIActive    = chatInfo?.aiEnabled && !chatInfo?.humanTookOver
-  const isHumanActive = chatInfo?.aiEnabled && chatInfo?.humanTookOver
-  const dayGroups     = groupByDay(messages)
   const isSellerView  = !!currentUserId && currentUserId === chatInfo?.creatorId
+  const isAIActive    = !!chatInfo?.aiEnabled && !chatInfo?.humanTookOver
+  const dayGroups     = groupByDay(messages)
+  const otherName     = participants.find((p) => p.uid !== currentUserId)?.fullname
   const products: ChatProduct[] = chatInfo?.products?.length
     ? chatInfo.products
     : chatInfo?.productId
@@ -350,38 +385,12 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
       : []
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 flex-col">
 
       {/* ── Top bar ── */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border gap-2 shrink-0">
-        {showTakeoverButton && chatInfo?.aiEnabled ? (
-          <div className={`flex items-center gap-2 text-sm rounded-lg px-3 py-1.5 flex-1 ${
-            isAIActive ? 'bg-violet-50 dark:bg-violet-950/30' : 'bg-amber-50 dark:bg-amber-950/30'
-          }`}>
-            <span className={`font-medium text-xs ${isAIActive ? 'text-violet-700 dark:text-violet-300' : 'text-amber-700 dark:text-amber-300'}`}>
-              {isAIActive ? '🤖 Clara is negotiating for you' : '👤 You are in control'}
-            </span>
-            {isAIActive ? (
-              <button
-                onClick={handleTakeover}
-                disabled={takeoverLoading}
-                className="ml-auto text-xs bg-violet-600 hover:bg-violet-700 text-white px-2 py-0.5 rounded-full transition-colors disabled:opacity-50"
-              >
-                {takeoverLoading ? 'Taking over…' : 'Take Over'}
-              </button>
-            ) : (
-              <button
-                onClick={handleHandBackToAI}
-                disabled={takeoverLoading}
-                className="ml-auto text-xs bg-amber-600 hover:bg-amber-700 text-white px-2 py-0.5 rounded-full transition-colors disabled:opacity-50"
-              >
-                {takeoverLoading ? 'Handing back…' : 'Hand Back to AI'}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="flex-1" />
-        )}
+      <div className="flex min-h-12 items-center gap-2 px-4 py-1 border-b border-border shrink-0">
+        {backButton}
+        <h2 className="min-w-0 flex-1 truncate text-sm font-bold">{otherName ?? 'Chat'}</h2>
 
         <button
           type="button"
@@ -398,14 +407,39 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
         )}
       </div>
 
-      <ChatProducts products={products} currentId={chatInfo?.productId} />
+      {/* ── Who is in control (seller only) ── */}
+      {isSellerView && chatInfo?.aiEnabled && (
+        <div className={`flex shrink-0 items-center gap-2 px-4 py-1.5 text-xs font-medium ${
+          isAIActive
+            ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300'
+            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
+        }`}>
+          <span>{isAIActive ? '🤖 Clara is negotiating for you' : '👤 You are in control'}</span>
+          <button
+            onClick={isAIActive ? handleTakeover : handleHandBackToAI}
+            disabled={takeoverLoading}
+            className={`ml-auto rounded-full px-3 py-1 text-white transition-colors disabled:opacity-50 ${
+              isAIActive ? 'bg-violet-600 hover:bg-violet-700' : 'bg-amber-600 hover:bg-amber-700'
+            }`}
+          >
+            {takeoverLoading ? 'Switching…' : isAIActive ? 'Take Over' : 'Hand Back to Clara'}
+          </button>
+        </div>
+      )}
+
+      <ChatProducts
+        key={chatId}
+        chatId={chatId}
+        products={products}
+        currentId={chatInfo?.productId}
+        onOpenChat={onOpenChat}
+      />
 
       {/* ── Messages ── */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5
-          pb-[calc(4.5rem+env(safe-area-inset-bottom))]
-          md:pb-4"
+        data-no-ptr
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 px-2 space-y-0.5"
       >
         <div className="mx-2 mb-3 bg-destructive/8 border border-destructive/20 rounded-xl p-3">
           <p className="text-xs text-destructive/80 leading-relaxed">
@@ -473,28 +507,20 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
           </div>
         ))}
 
-        <div ref={messagesEndRef} className="h-1" />
+        <div className="h-1" />
       </div>
 
-      {/* Hide the input while AI is negotiating — creator must click Take Over first */}
-      {showTakeoverButton && isAIActive ? (
-        <div className="shrink-0 px-4 py-3 border-t border-border bg-violet-50 dark:bg-violet-950/30 flex items-center justify-between gap-3">
-          <p className="text-xs text-violet-700 dark:text-violet-300 leading-snug">
-            🤖 <strong>Clara is handling this chat.</strong> Take over to reply manually.
-          </p>
-          <button
-            onClick={handleTakeover}
-            disabled={takeoverLoading}
-            className="shrink-0 text-xs bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded-full font-medium transition-colors disabled:opacity-50"
-          >
-            {takeoverLoading ? 'Taking over…' : 'Take Over'}
-          </button>
+      {/* The seller only reads while Clara is in control */}
+      {isSellerView && isAIActive ? (
+        <div className="shrink-0 border-t border-border bg-violet-50 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-xs text-violet-700 dark:bg-violet-950/30 dark:text-violet-300 md:pb-3">
+          Read only while Clara handles this chat. Tap <strong>Take Over</strong> to reply.
         </div>
       ) : (
         <ChatBox
+          key={chatId}
           chatId={chatId}
           onSendMessage={handleSendMessage}
-          disabled={!chatId}
+          disabled={!chatInfo}
           isLoading={messageSending}
         />
       )}

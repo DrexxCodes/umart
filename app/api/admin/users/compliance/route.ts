@@ -4,8 +4,9 @@
 // Admin-only — fetches any user's compliance record directly via adminDb.
 // Auth: __session cookie (same pattern as all other admin API routes).
 
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
-import { adminDb, adminAuth } from '@/lib/firebase-admin'
+import { adminDb } from '@/lib/firebase-admin'
 import { Timestamp } from 'firebase-admin/firestore'
 
 function ser(v: unknown): unknown {
@@ -20,7 +21,7 @@ async function verifyAdmin(req: NextRequest): Promise<string | null> {
   const token = req.cookies.get('__session')?.value
   if (!token) return null
   try {
-    const decoded = await adminAuth.verifyIdToken(token)
+    const decoded = await verifySession(token, true)
     const snap    = await adminDb.collection('users').doc(decoded.uid).get()
     if (!snap.exists || snap.data()?.roles?.isAdmin !== true) return null
     return decoded.uid

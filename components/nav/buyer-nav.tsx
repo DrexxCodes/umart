@@ -25,6 +25,7 @@ export function BuyerNav() {
   const [isOpen, setIsOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [authReady, setAuthReady] = useState(false)
   const [isCreator, setIsCreator] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
@@ -33,6 +34,7 @@ export function BuyerNav() {
     setMounted(true)
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setIsLoggedIn(!!user)
+      setAuthReady(true)
       setIsCreator(getIsCreatorCookie())
     })
     return unsubscribe
@@ -56,7 +58,8 @@ export function BuyerNav() {
   }
 
   function handleNavClick(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
-    if (isProtected(href) && !isLoggedIn) {
+    // Until Firebase has restored the login we don't know; the server decides then
+    if (authReady && isProtected(href) && !isLoggedIn) {
       e.preventDefault()
       router.push(`/auth/login?redirect=${encodeURIComponent(href)}`)
       setIsOpen(false)

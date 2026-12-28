@@ -39,19 +39,7 @@ export function ChatBox({ chatId, onSendMessage, disabled, isLoading }: ChatBoxP
 
   return (
     <>
-      {/*
-        Desktop: stays in normal flow at the bottom of the flex column (mt-auto).
-        Mobile: fixed to the bottom of the viewport so it's always visible
-                while the message list scrolls freely behind it.
-        safe-area-inset-bottom handles iPhone home indicator overlap.
-      */}
-      <div className="
-        border-t border-border bg-background p-4 mt-auto
-        md:relative md:bottom-auto md:left-auto md:right-auto md:z-auto
-        fixed bottom-0 left-0 right-0 z-20
-        pb-[calc(1rem+env(safe-area-inset-bottom))]
-        md:pb-4
-      ">
+      <div className="shrink-0 border-t border-border bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:p-4">
         <div className="flex gap-3">
           <Input
             type="text"

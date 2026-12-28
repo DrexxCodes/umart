@@ -1,15 +1,32 @@
 // lib/ai/deepseek.ts — minimal client for DeepSeek's OpenAI-compatible API.
 const BASE_URL = 'https://api.deepseek.com'
 
-export interface ChatTurn {
-  role: 'system' | 'user' | 'assistant'
+export interface ToolCall {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+
+export type ModelMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string }
+
+export interface ModelTool {
+  type: 'function'
+  function: { name: string; description: string; parameters: Record<string, unknown> }
+}
+
+export interface Completion {
   content: string
+  toolCalls: ToolCall[]
 }
 
 export async function deepseekChat(
-  messages: ChatTurn[],
-  opts: { json?: boolean; maxTokens?: number; temperature?: number } = {},
-): Promise<string> {
+  messages: ModelMessage[],
+  tools: ModelTool[] = [],
+  opts: { maxTokens?: number; temperature?: number } = {},
+): Promise<Completion> {
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey) throw new Error('DEEPSEEK_API_KEY is not set')
 
@@ -22,8 +39,8 @@ export async function deepseekChat(
       stream: false,
       thinking: { type: 'disabled' }, // chat replies need speed, not long reasoning
       max_tokens: opts.maxTokens ?? 350,
-      temperature: opts.temperature ?? 0.6,
-      ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+      temperature: opts.temperature ?? 0.5,
+      ...(tools.length ? { tools } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   })
@@ -31,6 +48,6 @@ export async function deepseekChat(
   if (!res.ok) {
     throw new Error(`DeepSeek ${res.status}: ${(await res.text()).slice(0, 200)}`)
   }
-  const data = await res.json()
-  return data.choices?.[0]?.message?.content ?? ''
+  const message = (await res.json()).choices?.[0]?.message
+  return { content: message?.content ?? '', toolCalls: message?.tool_calls ?? [] }
 }

@@ -19,40 +19,42 @@ export function useAuth() {
   return useContext(AuthContext)
 }
 
-// Persists the Firebase ID token as an HttpOnly cookie via /api/users/cookies.
-// Called on every token change and proactively before the token could expire.
-async function persistToken(user: User): Promise<void> {
+// Swaps the Firebase ID token for a long-lived HttpOnly session cookie.
+async function persistToken(user: User): Promise<boolean> {
   try {
-    const token = await user.getIdToken(/* forceRefresh */ false)
-    await fetch('/api/users/cookies', {
+    const token = await user.getIdToken()
+    const res = await fetch('/api/users/cookies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token }),
     })
+    return res.ok
   } catch (error) {
     console.error('[auth-provider] Error persisting token:', error)
+    return false
   }
 }
+
+const RENEW_AFTER_MS = 60 * 60 * 1000
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // onIdTokenChanged fires on:
-    //   • sign-in / sign-out
-    //   • token auto-refresh by the Firebase SDK (every ~55 min)
-    //
-    // This is better than onAuthStateChanged + a manual setInterval because:
-    //   1. The Firebase SDK already refreshes the token automatically.
-    //   2. onIdTokenChanged gives us the new token the moment it's refreshed —
-    //      we just need to write it into the cookie. No manual timer needed.
-    //   3. It also fires on sign-out (user = null) so we can clear the cookie.
+    let renewedAt = 0
+    const renew = async (firebaseUser: User) => {
+      if (await persistToken(firebaseUser)) renewedAt = Date.now()
+    }
+
+    // Fires on sign-in, sign-out and each hourly token refresh
     const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser)
 
       if (firebaseUser) {
-        await persistToken(firebaseUser)
+        // Ask the browser not to evict the stored login (and push token) when space runs low
+        navigator.storage?.persist?.().catch(() => {})
+        await renew(firebaseUser)
       } else {
         // User signed out — remove stored chats and clear the session cookie
         await clearChatCache()
@@ -68,34 +70,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false)
     })
 
-    // ── PWA / background-tab fix ───────────────────────────────────────────
-    // When the app is installed as a PWA or the tab has been in the background
-    // for a long time, the setInterval in the old approach would stop firing.
-    // Listening to visibilitychange and force-refreshing the token when the
-    // app comes back to the foreground ensures the cookie is always fresh
-    // before any authenticated API call is made.
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState !== 'visible') return
-      const currentUser = auth.currentUser
-      if (!currentUser) return
-      try {
-        const result = await currentUser.getIdTokenResult()
-        const expiresAt = new Date(result.expirationTime).getTime()
-        const nowMs = Date.now()
-        const fiveMinMs = 5 * 60 * 1000
-        // Force refresh if the token is expired or expires within 5 minutes.
-        // This covers the PWA-killed-and-reopened case where the token may
-        // already be past expiry by the time we get the visibilitychange event.
-        if (expiresAt - nowMs < fiveMinMs) {
-          const token = await currentUser.getIdToken(/* forceRefresh */ true)
-          await fetch('/api/users/cookies', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token }),
-          })
-        }
-      } catch (err) {
-        console.error('[auth-provider] Visibility refresh failed:', err)
+    // A PWA can sleep for days: renew the cookie when it comes back
+    const handleVisibilityChange = () => {
+      const current = auth.currentUser
+      if (document.visibilityState === 'visible' && current && Date.now() - renewedAt > RENEW_AFTER_MS) {
+        renew(current)
       }
     }
 

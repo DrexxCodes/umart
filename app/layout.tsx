@@ -4,6 +4,8 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 // @ts-ignore: allow side-effect CSS import in Next.js app directory
 import './globals.css'
+import { Toaster } from 'sonner'
+import { MobileGestures } from '@/components/mobile-gestures'
 import { FooterWrapper } from '@/components/footer-wrapper'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/components/auth-provider'
@@ -34,8 +36,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 5,
-  userScalable: true,
+  maximumScale: 1,
+  userScalable: false,
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: 'oklch(0.5 0.17 240)' },
     { media: '(prefers-color-scheme: dark)',  color: 'oklch(0.6 0.17 240)' },
@@ -65,6 +67,9 @@ export default function RootLayout({
         {/* Mounted globally so every signed-in device has a push token */}
         <FcmPermissionPrompt />
         <IosInstallPrompt />
+        <MobileGestures />
+        {/* Without this no toast() in the app is ever shown, including new-message alerts */}
+        <Toaster position="top-center" richColors />
       </body>
     </html>
   )

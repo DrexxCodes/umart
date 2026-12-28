@@ -1,5 +1,6 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
-import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { adminDb } from '@/lib/firebase-admin'
 import {
   getDailyIds,
   getMonthlyIds,
@@ -15,7 +16,7 @@ async function verifyAdmin(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get('__session')?.value
   if (!token) return false
   try {
-    const decoded = await adminAuth.verifyIdToken(token)
+    const decoded = await verifySession(token, true)
     const userDoc = await adminDb.collection('users').doc(decoded.uid).get()
     if (!userDoc.exists) return false
     return userDoc.data()?.roles?.isAdmin === true

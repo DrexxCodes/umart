@@ -1,5 +1,6 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
-import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 
 // ── Auth helper ────────────────────────────────────────────────────────────────
@@ -8,7 +9,7 @@ async function verifyAdmin(request: NextRequest): Promise<{ uid: string; name: s
   const token = request.cookies.get('__session')?.value
   if (!token) return null
   try {
-    const decoded  = await adminAuth.verifyIdToken(token)
+    const decoded  = await verifySession(token, true)
     const userDoc  = await adminDb.collection('users').doc(decoded.uid).get()
     if (!userDoc.exists) return null
     const data = userDoc.data()!

@@ -111,9 +111,9 @@ export function CreatorTransactionsClient() {
   return (
     <div className="min-h-screen bg-background">
       <CreatorNav />
-      <div className="max-w-4xl mx-auto p-6">
+      <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:p-6">
         <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2">My Sales</h1>
+          <h1 className="mb-1 text-2xl font-bold sm:text-4xl">My Sales</h1>
           <p className="text-muted-foreground">
             Track your sales and withdraw funds once buyers confirm value received
           </p>
@@ -133,15 +133,15 @@ export function CreatorTransactionsClient() {
             </Button>
           </Card>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4">
             {transactions.map((transaction) => {
               const isDisputing = transaction.status === 'disputing'
               return (
                 <Card
                   key={transaction.refId}
-                  className="p-6 hover:shadow-md transition-shadow"
+                  className="min-w-0 overflow-hidden p-4 sm:p-6 hover:shadow-md transition-shadow"
                 >
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     {/* Clickable area → detail page */}
                     <div
                       className="flex-1 cursor-pointer min-w-0"
@@ -149,7 +149,7 @@ export function CreatorTransactionsClient() {
                     >
                       {/* Ref + status badges */}
                       <div className="flex flex-wrap items-center gap-2 mb-3">
-                        <h3 className="text-base font-semibold truncate">
+                        <h3 className="w-full min-w-0 text-base font-semibold break-all sm:w-auto">
                           Ref: {transaction.refId}
                         </h3>
                         <StatusBadge status={transaction.status} />
@@ -193,7 +193,7 @@ export function CreatorTransactionsClient() {
                     </div>
 
                     {/* Actions */}
-                    <div className="flex flex-col items-end gap-3 shrink-0">
+                    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
                       {!isDisputing && (
                         <Withdraw
                           refId={transaction.refId}

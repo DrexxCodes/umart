@@ -1,3 +1,4 @@
+import { verifySession } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { Timestamp, type QuerySnapshot, type DocumentData } from 'firebase-admin/firestore'
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
       }
     } else if (sessionCookie) {
       try {
-        const decoded = await adminAuth.verifyIdToken(sessionCookie)
+        const decoded = await verifySession(sessionCookie, true)
         userId = decoded.uid
         const userDoc = await adminDb.collection('users').doc(userId).get()
         isAdmin = userDoc.data()?.roles?.isAdmin === true

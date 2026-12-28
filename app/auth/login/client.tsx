@@ -1,10 +1,10 @@
 'use client'
 
 import React from "react"
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { signInWithEmailAndPassword } from 'firebase/auth'
+import { onAuthStateChanged, signInWithEmailAndPassword } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { loginResponse } from '@/lib/auth-response'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,10 @@ export default function LoginClient() {
   // e.g. %2Fproduct%2Fxyz%3Fcontact%3Dtrue → /product/xyz?contact=true
   const redirect = (() => {
     const raw = searchParams.get('redirect') || '/'
-    try { return decodeURIComponent(raw) } catch { return raw }
+    let path = raw
+    try { path = decodeURIComponent(raw) } catch {}
+    if (!path.startsWith('/')) path = `/${path}`
+    return path.startsWith('//') || path.startsWith('/\\') ? '/' : path // stay on this site
   })()
 
   const [email, setEmail] = useState('')
@@ -29,6 +32,29 @@ export default function LoginClient() {
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  // Already signed in on this device (only the server cookie lapsed)? Carry on
+  // without asking for the password again.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      unsubscribe() // only the state on arrival; the form handles new sign-ins
+      if (!user) return
+      // Never loop if the server keeps refusing this account
+      const last = Number(sessionStorage.getItem('um_resume') ?? 0)
+      if (Date.now() - last < 30_000) return
+      sessionStorage.setItem('um_resume', String(Date.now()))
+
+      setLoading(true)
+      const res = await fetch('/api/users/cookies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: await user.getIdToken() }),
+      }).catch(() => null)
+      if (res?.ok) window.location.replace(redirect)
+      else setLoading(false)
+    })
+    return () => unsubscribe()
+  }, [redirect])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -54,12 +80,9 @@ export default function LoginClient() {
       const result = loginResponse(null, redirect)
       setSuccess(result.message)
 
-      // Ensure redirect path starts with / and preserve any query params (e.g. ?contact=true)
-      const redirectPath = redirect.startsWith('/') ? redirect : `/${redirect}`
-
       // Full page navigation so onAuthStateChanged fires on the destination page
       setTimeout(() => {
-        window.location.href = redirectPath
+        window.location.href = redirect
       }, 1000)
     } catch (err: any) {
       const result = loginResponse(err)

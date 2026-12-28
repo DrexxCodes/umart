@@ -188,11 +188,11 @@ export function TransactionsClient() {
   return (
     <div className="min-h-screen bg-background">
       <BuyerNav />
-      <div className="max-w-4xl mx-auto p-6">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2">My Transactions</h1>
-          <p className="text-muted-foreground">
-            Click any transaction to view details or confirm value received
+      <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:p-6">
+        <div className="mb-5 sm:mb-8">
+          <h1 className="mb-1 text-2xl font-bold sm:text-4xl">My Transactions</h1>
+          <p className="text-sm text-muted-foreground sm:text-base">
+            Tap a transaction to view details or confirm value received
           </p>
         </div>
 
@@ -208,117 +208,105 @@ export function TransactionsClient() {
             <Button onClick={() => router.push('/')}>Browse Products</Button>
           </Card>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4">
             {transactions.map((transaction) => {
               const isDisputing = transaction.status === 'disputing'
               const hasConfirmedValue = transaction.valueReceived || transaction.confirmedValue
               const isNavigating = navigatingTo === transaction.refId
+              const reviewed = reviewedRefs.has(transaction.refId)
+              const [first, ...rest] = transaction.items
               return (
                 <Card
                   key={transaction.refId}
-                  className="p-6 hover:shadow-lg transition-shadow"
+                  className="min-w-0 overflow-hidden rounded-2xl transition-shadow hover:shadow-lg"
                 >
-                  <div className="flex items-start justify-between">
-                    <div
-                      className="flex-1 cursor-pointer min-w-0 relative"
-                      onClick={() => handleRowClick(transaction.refId)}
-                    >
-                      {/* Loading overlay on the clickable area */}
-                      {isNavigating && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-background/60 rounded-lg z-10">
-                          <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                        </div>
-                      )}
+                  {/* Tap anywhere here for details */}
+                  <button
+                    type="button"
+                    className="relative block w-full p-4 text-left sm:p-6"
+                    onClick={() => handleRowClick(transaction.refId)}
+                  >
+                    {isNavigating && (
+                      <span className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+                        <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                      </span>
+                    )}
 
-                      <div className="flex flex-wrap items-center gap-2 mb-3">
-                        <h3 className="text-lg font-semibold truncate">
-                          Ref: {transaction.refId}
-                        </h3>
-                        {getStatusBadge(transaction.status)}
-                        <span className="text-xs bg-muted px-2 py-1 rounded">
-                          {formatDate(transaction.createdAt)}
+                    <span className="flex flex-wrap items-center gap-2">
+                      {getStatusBadge(transaction.status)}
+                      {hasConfirmedValue && (
+                        <span className="inline-flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs text-green-800">
+                          <CheckCircle className="w-3 h-3" />
+                          Value Confirmed
                         </span>
-                        {hasConfirmedValue && (
-                          <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded flex items-center gap-1">
-                            <CheckCircle className="w-3 h-3" />
-                            Value Confirmed
+                      )}
+                      <span className="ml-auto text-xs text-muted-foreground">{formatDate(transaction.createdAt)}</span>
+                    </span>
+
+                    <span className="mt-3 flex items-end justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="line-clamp-2 break-words font-semibold">
+                          {first ? `${first.productName} × ${first.quantity}` : 'Order'}
+                        </span>
+                        {rest.length > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            and {rest.length} more item{rest.length > 1 ? 's' : ''}
                           </span>
                         )}
-                      </div>
+                      </span>
+                      <span className="shrink-0 text-lg font-bold text-primary">
+                        ₦{transaction.grandPrice.toLocaleString()}
+                      </span>
+                    </span>
 
-                      <div className="space-y-1 mb-4 text-sm text-muted-foreground">
-                        {transaction.items.length > 0 && (
-                          <p>• {transaction.items[0].productName} × {transaction.items[0].quantity}</p>
-                        )}
-                        {transaction.items.length > 1 && (
-                          <p className="text-xs">
-                            and {transaction.items.length - 1} more item{transaction.items.length - 1 > 1 ? 's' : ''}
-                          </p>
-                        )}
-                      </div>
+                    <span className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="min-w-0 truncate font-mono">{transaction.refId}</span>
+                      <ArrowRight className="ml-auto h-4 w-4 shrink-0" />
+                    </span>
+                  </button>
 
-                      <div className="pt-4 border-t border-border">
-                        <p className="text-xs text-muted-foreground">Amount Due</p>
-                        <p className="font-semibold text-lg text-primary">
-                          ₦{transaction.grandPrice.toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="ml-4 flex flex-col items-end gap-2 shrink-0">
+                  {/* Actions: full width on phones */}
+                  {(transaction.status === 'pending' || transaction.status === 'paid' || hasConfirmedValue) && (
+                    <div className="flex flex-col items-stretch gap-2 border-t border-border p-3 sm:flex-row sm:items-center sm:justify-end sm:px-6">
                       {transaction.status === 'pending' && (
                         <>
-                          <Button size="sm" onClick={(e) => openPayDialog(transaction, e)}>
+                          <div className="order-2 text-center sm:order-1 sm:mr-auto [&>span]:mx-auto">
+                            <AlreadyPaid
+                              refId={transaction.refId}
+                              onConfirmed={() => syncTransactionStatus(transaction.refId, 'paid')}
+                              onFailed={() => syncTransactionStatus(transaction.refId, 'failed')}
+                            />
+                          </div>
+                          <Button className="order-1 sm:order-2" onClick={(e) => openPayDialog(transaction, e)}>
                             Pay Now
                           </Button>
-                          <AlreadyPaid
-                            refId={transaction.refId}
-                            onConfirmed={() => syncTransactionStatus(transaction.refId, 'paid')}
-                            onFailed={() => syncTransactionStatus(transaction.refId, 'failed')}
-                          />
                         </>
                       )}
 
-                      {transaction.status === 'paid' && !isDisputing && (
-                        <Button
-                          variant={!hasConfirmedValue ? 'default' : 'outline'}
-                          size="sm"
-                          disabled={hasConfirmedValue}
-                          onClick={(e) => openConfirmDialog(transaction, e)}
-                        >
-                          {hasConfirmedValue ? 'Value Confirmed' : 'Confirm Value Received'}
-                        </Button>
+                      {transaction.status === 'paid' && !hasConfirmedValue && (
+                        <Button onClick={(e) => openConfirmDialog(transaction, e)}>Confirm Value Received</Button>
                       )}
 
-                      {isDisputing && (
-                        <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border bg-amber-100 text-amber-800 border-amber-200">
-                          <ShieldAlert className="w-3 h-3" />
-                          Disputing
-                        </span>
-                      )}
-
-                      {hasConfirmedValue && !reviewedRefs.has(transaction.refId) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          onClick={(e) => { e.stopPropagation(); setReviewTransaction(transaction) }}
-                        >
+                      {hasConfirmedValue && !reviewed && (
+                        <Button variant="outline" className="gap-1.5" onClick={() => setReviewTransaction(transaction)}>
                           <Star className="w-3 h-3" />
                           Review
                         </Button>
                       )}
-                      {reviewedRefs.has(transaction.refId) && (
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                      {reviewed && (
+                        <span className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
                           <CheckCircle className="w-3 h-3 text-green-500" />
                           Reviewed
                         </span>
                       )}
-
-                      <ArrowRight className="w-5 h-5 text-muted-foreground" />
                     </div>
-                  </div>
+                  )}
+                  {isDisputing && (
+                    <p className="flex items-center gap-1.5 border-t border-border bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300 sm:px-6">
+                      <ShieldAlert className="w-3 h-3" />
+                      This order is in dispute
+                    </p>
+                  )}
                 </Card>
               )
             })}

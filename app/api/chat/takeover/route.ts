@@ -89,6 +89,8 @@ export async function DELETE(req: NextRequest) {
     const chatRef = adminDb.collection('chats').doc(chatId)
     batch.update(chatRef, {
       humanTookOver: false,
+      // Clara answers from here on, not what was said while the seller had the chat
+      'aiState.lastHandledAt': Date.now(),
       updatedAt: Timestamp.now(),
     })
 

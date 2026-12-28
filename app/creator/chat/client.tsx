@@ -4,27 +4,24 @@ import { useState, useEffect } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ChatList } from '@/app/chat/components/ChatList'
-import { ChatArea } from '@/app/chat/components/ChatArea'
-import { ChevronLeft, AlertCircle } from 'lucide-react'
+import { ChatLayout } from '@/app/chat/components/ChatLayout'
+import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
 export function CreatorChatClient() {
   const router = useRouter()
-  const [selectedChatId, setSelectedChatId] = useState<string | undefined>()
+  const [openId, setOpenId] = useState<string | undefined>()
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [showChatListMobile, setShowChatListMobile] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const searchParams = useSearchParams()
 
   // Opened from a push notification: /creator/chat?chatId=…
   useEffect(() => {
-    const openId = searchParams.get('chatId')
-    if (openId) {
-      setSelectedChatId(openId)
-      setShowChatListMobile(false)
+    const id = searchParams.get('chatId')
+    if (id) {
+      setOpenId(id)
       router.replace('/creator/chat')
     }
   }, [router, searchParams])
@@ -37,7 +34,7 @@ export function CreatorChatClient() {
           setIsAuthenticated(true)
           setError(null)
         } else {
-          router.push('/auth/login')
+          router.push('/auth/login?redirect=/creator/chat')
         }
         setLoading(false)
       },
@@ -48,16 +45,6 @@ export function CreatorChatClient() {
     )
     return () => unsubscribe()
   }, [router])
-
-  const handleSelectChat = (chatId: string) => {
-    setSelectedChatId(chatId)
-    setShowChatListMobile(false)
-  }
-
-  const handleBackToList = () => {
-    setShowChatListMobile(true)
-    setSelectedChatId(undefined)
-  }
 
   if (loading) {
     return (
@@ -97,48 +84,5 @@ export function CreatorChatClient() {
     )
   }
 
-  return (
-    <div className="h-[calc(100dvh-64px)] bg-background">
-      {/* Mobile View */}
-      <div className="md:hidden h-full">
-        {showChatListMobile ? (
-          <div className="h-full border-r border-border bg-card flex flex-col">
-            <div className="p-4 border-b border-border">
-              <h2 className="font-bold">Conversations</h2>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <ChatList selectedChatId={selectedChatId} onSelectChat={handleSelectChat} />
-            </div>
-          </div>
-        ) : (
-          <div className="h-full flex flex-col">
-            <div className="p-4 border-b border-border bg-card flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={handleBackToList} className="p-0 h-auto">
-                <ChevronLeft className="w-5 h-5" />
-              </Button>
-              <h2 className="font-bold flex-1">Chat</h2>
-            </div>
-            <div className="flex-1 flex flex-col overflow-hidden">
-              {/* showTakeoverButton=true so creators see the AI takeover banner */}
-              <ChatArea chatId={selectedChatId} showTakeoverButton />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Desktop View */}
-      <div className="hidden md:flex h-full gap-4 p-4 max-w-7xl mx-auto">
-        <div className="w-1/3 border border-border rounded-lg p-4 bg-card flex flex-col overflow-hidden">
-          <h2 className="font-bold mb-4">Conversations</h2>
-          <div className="flex-1 overflow-y-auto">
-            <ChatList selectedChatId={selectedChatId} onSelectChat={handleSelectChat} />
-          </div>
-        </div>
-        <div className="w-2/3 border border-border rounded-lg bg-card flex flex-col overflow-hidden">
-          {/* showTakeoverButton=true for creator-side chat */}
-          <ChatArea chatId={selectedChatId} showTakeoverButton />
-        </div>
-      </div>
-    </div>
-  )
+  return <ChatLayout openId={openId} className="h-[calc(100dvh-64px)]" />
 }
