@@ -42,15 +42,6 @@ export async function GET(req: NextRequest) {
       if (chatSnapshot.exists) {
         const chatData = chatSnapshot.data()!
 
-        // Count unseen messages sent by others (unread count for this user)
-        const unseenSnap = await adminDb
-          .collection('chats')
-          .doc(chatRef.chatId)
-          .collection('messages')
-          .where('seen', '==', false)
-          .where('senderId', '!=', userId)
-          .get()
-
         chats.push({
           chatId: chatRef.chatId,
           participantName: chatRef.participantName,
@@ -59,7 +50,7 @@ export async function GET(req: NextRequest) {
           lastMessageTime: chatData.lastMessageTime ?? null,
           lastMessageSenderName: chatData.lastMessageSenderName ?? '',
           createdAt: chatRef.createdAt ?? null,
-          unreadCount: unseenSnap.size,
+          unreadCount: chatRef.unreadCount ?? 0,
         })
       }
     }

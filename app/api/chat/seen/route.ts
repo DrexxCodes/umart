@@ -33,43 +33,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 })
     }
 
-    // Find all unseen messages NOT sent by this user
+    // Reset the badge first, so nothing below can stop it from clearing
+    await adminDb
+      .collection('users')
+      .doc(userId)
+      .collection('chats')
+      .doc(chatId)
+      .update({ unreadCount: 0 })
+      .catch((err) => console.error('[chat/seen] could not reset unread count:', err))
+
+    // Single-field query (no composite index needed); own messages filtered here
     const unseenSnap = await adminDb
       .collection('chats')
       .doc(chatId)
       .collection('messages')
       .where('seen', '==', false)
-      .where('senderId', '!=', userId)
       .get()
+    const docs = unseenSnap.docs.filter((d) => d.data().senderId !== userId)
 
-    if (!unseenSnap.empty) {
-      // Firestore batch limit is 500 writes
-      const BATCH_SIZE = 500
-      const docs = unseenSnap.docs
-      for (let i = 0; i < docs.length; i += BATCH_SIZE) {
-        const batch = adminDb.batch()
-        docs.slice(i, i + BATCH_SIZE).forEach((d) => batch.update(d.ref, { seen: true }))
-        await batch.commit()
-      }
+    // Firestore batch limit is 500 writes
+    for (let i = 0; i < docs.length; i += 500) {
+      const batch = adminDb.batch()
+      docs.slice(i, i + 500).forEach((d) => batch.update(d.ref, { seen: true }))
+      await batch.commit()
     }
 
-    // Clear any pending push notification for this user + chat so they
-    // don't get a late-firing notification for messages they already read.
-    // Also reset the unreadCount counter on the userChats sub-doc so the
-    // badge clears instantly on the sender's view of the recipient's chat.
-    const notifDocId = `${chatId}_${userId}`
-    await Promise.all([
-      adminDb.collection('pendingNotifications').doc(notifDocId).delete().catch(() => {}),
-      adminDb
-        .collection('users')
-        .doc(userId)
-        .collection('chats')
-        .doc(chatId)
-        .update({ unreadCount: 0 })
-        .catch(() => {}),
-    ])
+    // Drop any pending push for messages already read
+    await adminDb.collection('pendingNotifications').doc(`${chatId}_${userId}`).delete().catch(() => {})
 
-    return NextResponse.json({ success: true, marked: unseenSnap.size })
+    return NextResponse.json({ success: true, marked: docs.length })
   } catch (error: any) {
     console.error('[chat/seen] Error:', error)
     return NextResponse.json(

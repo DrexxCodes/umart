@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { onIdTokenChanged, User } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { clearChatCache } from '@/lib/chat-cache'
 
 interface AuthContextType {
   user: User | null
@@ -53,7 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (firebaseUser) {
         await persistToken(firebaseUser)
       } else {
-        // User signed out — clear the session cookie
+        // User signed out — remove stored chats and clear the session cookie
+        await clearChatCache()
         try {
           await fetch('/api/users/cookies', {
             method: 'DELETE',

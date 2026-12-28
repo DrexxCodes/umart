@@ -1,0 +1,25 @@
+rules_version = '2';
+// The browser only READS chats. All writes go through the server (Admin SDK),
+// which bypasses these rules, so no client may write anything.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /users/{uid}/chats/{chatId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /chats/{chatId} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.participantIds;
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+      }
+    }
+
+    // Everything else, including users/{uid} and its roles, is server-only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

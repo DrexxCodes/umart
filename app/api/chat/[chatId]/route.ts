@@ -41,6 +41,11 @@ export async function GET(
       email: doc.data()?.email ?? null,
     }))
 
+    // The chat screen reads messages from Firestore itself; skip them here
+    if (req.nextUrl.searchParams.get('participantsOnly')) {
+      return NextResponse.json({ success: true, data: { participants } }, { status: 200 })
+    }
+
     // ── Messages ───────────────────────────────────────────────────────────
     const messagesSnapshot = await adminDb
       .collection('chats')

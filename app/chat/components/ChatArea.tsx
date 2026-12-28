@@ -2,32 +2,21 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import {
-  collection, query, orderBy, onSnapshot, doc,
-} from 'firebase/firestore'
+import { onSnapshot, doc } from 'firebase/firestore'
+import { getThread, mergeMessages, saveMessages, syncCursor, type CachedMessage } from '@/lib/chat-cache'
+import { messagesQuery, toMessage } from '@/lib/chat-sync'
 import { auth, db } from '@/lib/firebase'
 import { convertToDate, getChatDayLabel, getDayKey } from '@/lib/timestamp'
-import { Loader2 } from 'lucide-react'
+import { Loader2, ArrowLeftRight } from 'lucide-react'
+import { ChatProducts } from './ChatProducts'
+import type { ChatProduct } from '@/lib/chat-products'
+import { useBubbleSide } from '@/hooks/useBubbleSide'
 import { ChatSenderBubble } from './ChatSenderBubble'
 import { ChatRecipientBubble } from './ChatRecipientBubble'
 import { ChatBox } from './ChatBox'
 import { ChatParticipantEmails, type ParticipantInfo } from '@/components/chat-participant-emails'
 
-interface Message {
-  id: string
-  senderId: string
-  senderName: string
-  text: string
-  createdAt: any
-  isSystemAdmin: boolean
-  isCreator: boolean
-  isAI?: boolean
-  type?: string
-  paymentReferenceId?: string
-  agreedAmount?: number
-  grandPrice?: number
-  seen?: boolean
-}
+type Message = CachedMessage
 
 interface ChatAreaProps {
   chatId?: string
@@ -40,6 +29,7 @@ interface ChatInfo {
   aiEnabled?: boolean
   humanTookOver?: boolean
   creatorId?: string
+  products?: ChatProduct[]
 }
 
 // ── Day separator ────────────────────────────────────────────────────────────
@@ -53,31 +43,6 @@ function DaySeparator({ label }: { label: string }) {
       <div className="flex-1 h-px bg-border/60" />
     </div>
   )
-}
-
-// ── Message cache helpers ────────────────────────────────────────────────────
-const CACHE_VERSION = 2   // bump when Message shape changes
-
-function getCacheKey(chatId: string) {
-  return `umart_chat_msgs_v${CACHE_VERSION}_${chatId}`
-}
-
-function loadCachedMessages(chatId: string): Message[] {
-  try {
-    const raw = sessionStorage.getItem(getCacheKey(chatId))
-    if (!raw) return []
-    return JSON.parse(raw) as Message[]
-  } catch {
-    return []
-  }
-}
-
-function saveMessagesToCache(chatId: string, messages: Message[]) {
-  try {
-    sessionStorage.setItem(getCacheKey(chatId), JSON.stringify(messages.slice(-200)))
-  } catch {
-    // storage full — ignore
-  }
 }
 
 // ── Group messages by day ────────────────────────────────────────────────────
@@ -110,8 +75,10 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
   const scrollContainerRef  = useRef<HTMLDivElement>(null)
   const initialScrollDone   = useRef(false)
   const isFirstLoad         = useRef(true)
-  // Track last chatId we called seen for to avoid duplicate calls
-  const seenMarkedForRef    = useRef<string | null>(null)
+  // One "seen" request at a time; anything arriving meanwhile is queued
+  const markingRef          = useRef(false)
+  const queuedSeenRef       = useRef<string | null>(null)
+  const { mySide, otherSide, toggle: toggleSide } = useBubbleSide()
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -126,23 +93,38 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
     messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' })
   }, [])
 
-  // ── Mark messages as seen when chat is opened ─────────────────────────────
+  // ── Mark messages as seen while the chat is on screen ─────────────────────
   const markAsSeen = useCallback(async (cId: string) => {
-    if (seenMarkedForRef.current === cId) return
-    seenMarkedForRef.current = cId
+    if (document.visibilityState !== 'visible') return
+    if (markingRef.current) { queuedSeenRef.current = cId; return }
+    markingRef.current = true
     try {
-      const user = auth.currentUser
-      if (!user) return
-      const token = await user.getIdToken()
-      await fetch('/api/chat/seen', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ chatId: cId }),
-      })
+      let next: string | null = cId
+      while (next) {
+        const token = await auth.currentUser?.getIdToken()
+        if (!token) return
+        await fetch('/api/chat/seen', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body:    JSON.stringify({ chatId: next }),
+        })
+        next = queuedSeenRef.current
+        queuedSeenRef.current = null
+      }
     } catch (err) {
       console.error('[ChatArea] markAsSeen error:', err)
+    } finally {
+      markingRef.current = false
     }
   }, [])
+
+  // Messages that arrived while the tab was hidden are read when you come back
+  useEffect(() => {
+    if (!chatId || !currentUserId) return
+    const onVisible = () => { markAsSeen(chatId) }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [chatId, currentUserId, markAsSeen])
 
   // ── Fetch participants ────────────────────────────────────────────────────
   useEffect(() => {
@@ -152,7 +134,7 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
         const user = auth.currentUser
         if (!user) return
         const token = await user.getIdToken()
-        const res   = await fetch(`/api/chat/${chatId}`, {
+        const res   = await fetch(`/api/chat/${chatId}?participantsOnly=1`, {
           headers: { Authorization: `Bearer ${token}` },
         })
         const result = await res.json()
@@ -161,15 +143,10 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
         }
       } catch { /* non-critical */ }
     })()
-  }, [chatId])
+  }, [chatId, currentUserId])
 
   // ── Real-time message listener + cache + seen mark ────────────────────────
   useEffect(() => {
-    // Reset seen-guard whenever chatId changes (including to undefined).
-    // Without this, switching away and back to the same chat won't re-call
-    // markAsSeen, so unreadCount never resets to 0 on subsequent opens.
-    seenMarkedForRef.current = null
-
     if (!chatId) {
       setMessages([])
       setChatInfo(null)
@@ -180,23 +157,22 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
       return
     }
 
-    // Pre-populate from cache
-    const cached = loadCachedMessages(chatId)
-    if (cached.length > 0) {
-      setMessages(cached)
-      setLoading(false)
-    }
+    // Never show the previous chat's messages while this one loads
+    setMessages([])
+    setLoading(true)
+    let cancelled = false
 
     let unsubMessages: (() => void) | null = null
     let unsubChat: (() => void) | null     = null
 
+    let openMarked = false
+
     const setup = async () => {
       try {
-        if (!cached.length) setLoading(true)
         setError('')
 
         const user = auth.currentUser
-        if (!user) { setError('You must be logged in'); setLoading(false); return }
+        if (!user) return // re-runs once auth is ready (currentUserId)
 
         // Chat info listener
         unsubChat = onSnapshot(
@@ -210,6 +186,7 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
                 aiEnabled:     d?.aiEnabled     ?? false,
                 humanTookOver: d?.humanTookOver ?? false,
                 creatorId:     d?.creatorId,
+                products:      d?.products,
               })
             } else {
               setError('Chat not found')
@@ -218,38 +195,34 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
           (err) => { console.error('Chat info error:', err); setError('Failed to load chat info') }
         )
 
-        // Messages listener
-        const msgsRef   = collection(db, 'chats', chatId, 'messages')
-        const msgsQuery = query(msgsRef, orderBy('createdAt', 'asc'))
+        // Show what's on this device first, then listen only for what it lacks
+        let all: Message[] = (await getThread(user.uid, chatId))?.messages ?? []
+        if (cancelled) return
+        if (all.length) {
+          setMessages(all)
+          setLoading(false)
+          setTimeout(() => {
+            scrollToBottom('instant')
+            isFirstLoad.current = false
+          }, 60)
+        }
 
         unsubMessages = onSnapshot(
-          msgsQuery,
+          messagesQuery(chatId, syncCursor(all)),
           (snap) => {
-            const incoming: Message[] = snap.docs.map((d) => {
-              const data = d.data()
-              return {
-                id:                 d.id,
-                senderId:           data.senderId,
-                senderName:         data.senderName || 'User',
-                text:               data.text,
-                createdAt:          data.createdAt,
-                isSystemAdmin:      data.isSystemAdmin  || false,
-                isCreator:          data.isCreator      || false,
-                isAI:               data.isAI           || false,
-                type:               data.type,
-                paymentReferenceId: data.paymentReferenceId,
-                agreedAmount:       data.agreedAmount,
-                grandPrice:         data.grandPrice,
-                seen:               data.seen           ?? false,
-              }
-            })
+            const incoming = snap.docs.map(toMessage)
+            all = mergeMessages(all, incoming)
 
-            setMessages(incoming)
-            saveMessagesToCache(chatId, incoming)
+            setMessages(all)
+            saveMessages(user.uid, chatId, incoming)
             setLoading(false)
 
-            // Mark incoming messages as seen (non-blocking)
-            markAsSeen(chatId)
+            // On open, and again whenever an unread message from someone else arrives
+            const hasUnseen = snap.docs.some((d) => d.data().seen === false && d.data().senderId !== user.uid)
+            if (!openMarked || hasUnseen) {
+              openMarked = true
+              markAsSeen(chatId)
+            }
 
             if (isFirstLoad.current) {
               isFirstLoad.current = false
@@ -281,12 +254,13 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
     setup()
 
     return () => {
+      cancelled = true
       unsubMessages?.()
       unsubChat?.()
       initialScrollDone.current = false
       isFirstLoad.current = true
     }
-  }, [chatId, scrollToBottom, markAsSeen])
+  }, [chatId, currentUserId, scrollToBottom, markAsSeen])
 
   // ── Send message ──────────────────────────────────────────────────────────
   const handleSendMessage = async (text: string) => {
@@ -368,6 +342,12 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
   const isAIActive    = chatInfo?.aiEnabled && !chatInfo?.humanTookOver
   const isHumanActive = chatInfo?.aiEnabled && chatInfo?.humanTookOver
   const dayGroups     = groupByDay(messages)
+  const isSellerView  = !!currentUserId && currentUserId === chatInfo?.creatorId
+  const products: ChatProduct[] = chatInfo?.products?.length
+    ? chatInfo.products
+    : chatInfo?.productId
+      ? [{ id: chatInfo.productId, name: chatInfo.productName || 'View product', image: null, price: null }]
+      : []
 
   return (
     <div className="flex flex-col h-full">
@@ -403,10 +383,22 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
           <div className="flex-1" />
         )}
 
+        <button
+          type="button"
+          onClick={toggleSide}
+          title="Switch which side your messages appear on"
+          className="flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted"
+        >
+          <ArrowLeftRight className="h-3 w-3" />
+          Me: {mySide === 'right' ? 'Right' : 'Left'}
+        </button>
+
         {participants.length > 0 && (
           <ChatParticipantEmails participants={participants} currentUserId={currentUserId} />
         )}
       </div>
+
+      <ChatProducts products={products} currentId={chatInfo?.productId} />
 
       {/* ── Messages ── */}
       <div
@@ -420,17 +412,6 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
             ⚠️ Never make direct payments to sellers. Report anyone who asks.
           </p>
         </div>
-
-        {chatInfo?.productId && (
-          <div className="mx-2 mb-3 bg-primary/8 border border-primary/20 rounded-xl p-3">
-            <p className="text-xs text-foreground">
-              Chat about:{' '}
-              <a href={`/product/${chatInfo.productId}`} className="text-primary font-semibold hover:underline">
-                {chatInfo.productName || 'View Product'}
-              </a>
-            </p>
-          </div>
-        )}
 
         {error && (
           <div className="mx-2 mb-2 text-center text-xs text-destructive">{error}</div>
@@ -466,6 +447,7 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
                       isCreator={message.isCreator}
                       showName={showName}
                       seen={message.seen ?? false}
+                      side={mySide}
                     />
                   ) : (
                     <ChatRecipientBubble
@@ -480,6 +462,9 @@ export function ChatArea({ chatId, showTakeoverButton = false }: ChatAreaProps) 
                       agreedAmount={message.agreedAmount}
                       grandPrice={message.grandPrice}
                       showName={showName}
+                      // Clara speaks for the seller, so she sits on the seller's side
+                      side={isSellerView && message.isAI ? mySide : otherSide}
+                      canPay={!isSellerView}
                     />
                   )}
                 </div>

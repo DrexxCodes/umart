@@ -3,6 +3,7 @@ import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { randomUUID } from 'crypto'
+import { isAdminCategory } from '@/lib/categories'
 import { effectiveFloor } from '@/lib/ai/negotiation'
 import { after } from 'next/server'
 import { invalidate, NS } from '@/lib/cache'
@@ -65,6 +66,10 @@ export async function POST(req: NextRequest) {
     }
     if (String(category).includes('/') || String(subCategory ?? '').includes('/')) {
       return NextResponse.json({ success: false, error: 'Invalid category' }, { status: 400 })
+    }
+
+    if (!(await isAdminCategory(category))) {
+      return NextResponse.json({ success: false, error: 'Please select one of the available categories' }, { status: 400 })
     }
 
     const productId = `prod_${randomUUID()}`

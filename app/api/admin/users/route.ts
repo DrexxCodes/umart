@@ -4,6 +4,20 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { after } from 'next/server'
 import { invalidate, NS } from '@/lib/cache'
 
+async function verifyAdmin(request: NextRequest): Promise<string | null> {
+  const token = request.cookies.get('__session')?.value
+  if (!token) return null
+  try {
+    const { uid } = await adminAuth.verifyIdToken(token)
+    const snap = await adminDb.collection('users').doc(uid).get()
+    return snap.data()?.roles?.isAdmin === true ? uid : null
+  } catch {
+    return null
+  }
+}
+
+const forbidden = () => NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 })
+
 // ── GET /admin/api/users ────────────────────────────────────────────────────
 // Query params:
 //   ?email=...     → search by email (exact match)
@@ -13,6 +27,7 @@ import { invalidate, NS } from '@/lib/cache'
 // ───────────────────────────────────────────────────────────────────────────
 export async function GET(request: NextRequest) {
   try {
+    if (!(await verifyAdmin(request))) return forbidden()
     const { searchParams } = request.nextUrl
 
     // ── User count (single read via count()) ──────────────────────────────
@@ -78,6 +93,7 @@ export async function GET(request: NextRequest) {
 // ───────────────────────────────────────────────────────────────────────────
 export async function POST(request: NextRequest) {
   try {
+    if (!(await verifyAdmin(request))) return forbidden()
     const body = await request.json()
     const { uid, action, value } = body
     after(() => invalidate(NS.user(String(uid))))

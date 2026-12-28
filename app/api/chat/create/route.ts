@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { Timestamp, FieldValue } from 'firebase-admin/firestore'
+import { addChatProduct, toChatProduct, type ChatProduct } from '@/lib/chat-products'
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,6 +26,7 @@ export async function POST(req: NextRequest) {
 
     // The product decides who the seller is — never the request body
     let aiEnabled = false
+    let product: ChatProduct | null = null
     if (productId) {
       const productData = (await adminDb.collection('products').doc(String(productId)).get()).data()
       if (!productData) {
@@ -39,6 +41,7 @@ export async function POST(req: NextRequest) {
       sellerId = productData.userId
       productName = productData.title ?? productName
       aiEnabled = productData.aiConfig?.enabled === true
+      product = toChatProduct(String(productId), productData, productName)
     }
 
     if (!sellerId || sellerId === userId) {
@@ -56,16 +59,42 @@ export async function POST(req: NextRequest) {
     })
 
     if (existing) {
-      // Same pair, different product: point the chat (and the AI) at the new one
-      if (productId && existing.data().productId !== productId) {
-        await existing.ref.update({
-          productId,
-          productName: productName || null,
-          aiEnabled,
-          aiState: FieldValue.delete(),
-          productSince: Timestamp.now(),
-          updatedAt: Timestamp.now(),
-        })
+      // Same pair, another product: remember both and point the chat (and the AI) at the new one
+      if (product) {
+        const current = existing.data()
+        const previousId: string | undefined = current.productId
+        let products: ChatProduct[] = current.products ?? []
+        // Chats created before the product list existed
+        if (!products.length && previousId) {
+          const previous = (await adminDb.collection('products').doc(previousId).get()).data()
+          products = [toChatProduct(previousId, previous, current.productName)]
+        }
+        const update: Record<string, any> = { products: addChatProduct(products, product) }
+
+        if (previousId !== product.id) {
+          // Each product keeps its own negotiation, so returning to one doesn't reset
+          // its price or lose track of its open invoice
+          if (previousId && current.aiState) update[`aiStates.${previousId}`] = current.aiState
+          Object.assign(update, {
+            productId: product.id,
+            productName: product.name,
+            aiEnabled,
+            aiState: current.aiStates?.[product.id] ?? FieldValue.delete(),
+            productSince: Timestamp.now(),
+            updatedAt: Timestamp.now(),
+          })
+          await existing.ref.collection('messages').add({
+            senderId: 'system',
+            senderName: 'Umart System',
+            text: `Now asking about: ${product.name}`,
+            createdAt: Timestamp.now(),
+            isAI: false,
+            isSystemAdmin: true,
+            isCreator: false,
+            type: 'system-info',
+          })
+        }
+        await existing.ref.update(update)
       }
       return NextResponse.json(
         { success: true, data: { chatId: existing.id }, message: 'Chat already exists' },
@@ -94,6 +123,7 @@ export async function POST(req: NextRequest) {
       lastMessageTime: null,
       productId: productId || null,
       productName: productName || null,
+      products: product ? [product] : [],
     }
 
     batch.set(chatRef, chatData)

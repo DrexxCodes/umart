@@ -1,29 +1,20 @@
-// app/api/products/listing/route.ts
+// app/api/products/listings/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { cached, NS } from '@/lib/cache'
-
-// Hardcoded categories — update to match your Firestore category IDs
-const CATEGORIES = [
-  'phones',
-  'laptops',
-  'tablets',
-  'cameras',
-  'audio',
-  'gaming',
-  'appliances',
-  'fashion',
-  'furniture',
-  'vehicles',
-]
 
 const PRODUCTS_PER_CATEGORY = 3
 
 export async function GET(request: NextRequest) {
   try {
     const products = await cached(NS.products, 'listings', 120, async () => {
+    // The admin's categories, minus any switched off
+    const categories = (await adminDb.collection('productCategories').get()).docs
+      .filter((doc) => doc.data().isActive !== false)
+      .map((doc) => doc.id)
+
     // Fetch 3 active products from each category in parallel
-    const categoryFetches = CATEGORIES.map(async (categoryId) => {
+    const categoryFetches = categories.map(async (categoryId) => {
       try {
         const snapshot = await adminDb
           .collection('productCategories')
@@ -47,7 +38,7 @@ export async function GET(request: NextRequest) {
           }
         })
       } catch {
-        // If a category collection doesn't exist yet, silently skip
+        // One failing category shouldn't empty the home page
         return []
       }
     })

@@ -83,6 +83,20 @@ export function EditProductClient({ productId }: EditProductClientProps) {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
+  const [categories, setCategories] = useState<{ id: string; displayName: string }[]>([])
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/creator/products/categories')
+      .then((r) => r.json())
+      .then((r) => {
+        if (!r.success) throw new Error(r.error)
+        setCategories(r.data.filter((c: { isActive?: boolean }) => c.isActive !== false))
+        setCategoriesLoaded(true)
+      })
+      .catch(() => setError('Could not load categories. Please refresh the page.'))
+  }, [])
+
   // Clara FAQ input state
   const [newFAQ, setNewFAQ] = useState<FAQ>({ question: '', answer: '' })
 
@@ -172,6 +186,7 @@ export function EditProductClient({ productId }: EditProductClientProps) {
     : aiConfig.priceFloor
   const floorPct = listedPrice > 0 ? Math.round((floorNum / listedPrice) * 100) : 0
   const floorValid = floorNum > 0 && floorNum <= listedPrice
+  const categoryValid = categories.some((c) => c.id === product?.category)
   // ──────────────────────────────────────────────────────────────────────────
 
   const handleSave = async () => {
@@ -186,6 +201,12 @@ export function EditProductClient({ productId }: EditProductClientProps) {
 
       if (!user) {
         router.push('/auth/login')
+        return
+      }
+
+      if (!categoryValid) {
+        setError('Please select a category.')
+        setSaving(false)
         return
       }
 
@@ -317,19 +338,22 @@ export function EditProductClient({ productId }: EditProductClientProps) {
               <label className="text-sm font-medium">Category</label>
               <div className="relative">
                 <select
-                  value={product.category}
+                  value={categoryValid ? product.category : ''}
                   onChange={(e) => handleFieldChange('category', e.target.value)}
                   className="w-full px-4 py-2.5 rounded-lg border border-border bg-background text-foreground appearance-none focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   <option value="">Select category...</option>
-                  <option value="phones">Phones</option>
-                  <option value="laptops">Laptops</option>
-                  <option value="furniture">Furniture</option>
-                  <option value="books">Books</option>
-                  <option value="electronics">Electronics</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.displayName || cat.id}</option>
+                  ))}
                 </select>
                 <ChevronDown className="absolute right-3 top-3 w-5 h-5 text-muted-foreground pointer-events-none" />
               </div>
+              {categoriesLoaded && !categoryValid && (
+                <p className="text-xs text-destructive">
+                  This listing's old category is no longer available. Choose a new one.
+                </p>
+              )}
             </div>
 
             {/* Brand & Model */}

@@ -3,10 +3,11 @@
 import { useEffect, useState, useCallback } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import {
-  collection, query, orderBy, onSnapshot, doc, type Timestamp, type DocumentData,
+  collection, query, onSnapshot, doc, type DocumentData,
 } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase'
 import { formatRelativeTime } from '@/lib/timestamp'
+import { getChatList, saveChatList } from '@/lib/chat-cache'
 import { Card } from '@/components/ui/card'
 import { Loader2, MessageCircle, Eye } from 'lucide-react'
 
@@ -15,9 +16,10 @@ interface ChatItem {
   participantName: string
   participantId: string
   lastMessage: string
-  lastMessageTime: Timestamp | null
+  /** Milliseconds since epoch, so it can be stored on the device */
+  lastMessageTime: number | null
   lastMessageSenderName?: string
-  createdAt?: Timestamp | null
+  createdAt?: number | null
   unreadCount: number
 }
 
@@ -39,9 +41,7 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
       if (!ta && !tb) return 0
       if (!ta) return 1
       if (!tb) return -1
-      const tsA = typeof ta.toMillis === 'function' ? ta.toMillis() : 0
-      const tsB = typeof tb.toMillis === 'function' ? tb.toMillis() : 0
-      return tsB - tsA
+      return tb - ta
     }), [])
 
   useEffect(() => {
@@ -49,8 +49,27 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
     const chatUnsubscribers   = new Map<string, () => void>()
     const unreadUnsubscribers = new Map<string, () => void>()
 
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+    let cancelled = false
+    // What's currently on screen; starts as the copy stored on this device
+    const latest = new Map<string, ChatItem>()
+
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       if (!user) { setLoading(false); return }
+
+      const stored = await getChatList<ChatItem>(user.uid)
+      if (cancelled) return
+      if (stored?.length) {
+        stored.forEach((c) => latest.set(c.chatId, c))
+        setChats(sortChats(stored))
+        setLoading(false)
+      }
+
+      const publish = (map: Map<string, ChatItem>) => {
+        map.forEach((c, id) => latest.set(id, c))
+        const list = sortChats(Array.from(map.values()))
+        setChats(list)
+        saveChatList(user.uid, list)
+      }
 
       const userChatsRef = collection(db, 'users', user.uid, 'chats')
 
@@ -63,7 +82,12 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
       unsubscribeSnapshot = onSnapshot(
         q,
         (snapshot: DocumentData) => {
-          if (snapshot.empty) { setChats([]); setLoading(false); return }
+          if (snapshot.empty) {
+            // Offline, an empty answer means "unknown", so keep the stored list
+            if (!snapshot.metadata.fromCache) { setChats([]); saveChatList(user.uid, []) }
+            setLoading(false)
+            return
+          }
 
           // Clean up old per-chat listeners before rebuilding
           chatUnsubscribers.forEach(u => u())
@@ -82,10 +106,10 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
               chatId,
               participantName:       ref.participantName   || 'Unknown',
               participantId:         ref.participantId     || '',
-              lastMessage:           '',
-              lastMessageTime:       ref.lastMessageTime   ?? null,
-              lastMessageSenderName: '',
-              createdAt:             ref.createdAt         ?? null,
+              lastMessage:           latest.get(chatId)?.lastMessage ?? '',
+              lastMessageTime:       ref.lastMessageTime?.toMillis?.() ?? latest.get(chatId)?.lastMessageTime ?? null,
+              lastMessageSenderName: latest.get(chatId)?.lastMessageSenderName ?? '',
+              createdAt:             ref.createdAt?.toMillis?.() ?? null,
               // Read unreadCount from the userChats sub-doc directly.
               // api/chat/send increments this via FieldValue.increment so it
               // updates the instant a message is sent — no extra query needed.
@@ -101,13 +125,14 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
                 const d = chatDoc.data()!
                 const existing = chatsMap.get(chatId)
                 if (!existing) return
+                const lastMessageTime = d.lastMessageTime?.toMillis?.() ?? existing.lastMessageTime
                 chatsMap.set(chatId, {
                   ...existing,
                   lastMessage:           d.lastMessage          || '',
-                  lastMessageTime:       d.lastMessageTime      ?? existing.lastMessageTime,
+                  lastMessageTime,
                   lastMessageSenderName: d.lastMessageSenderName || '',
                 })
-                setChats(sortChats(Array.from(chatsMap.values())))
+                publish(chatsMap)
               },
               (err: unknown) => console.error(`Error listening to chat ${chatId}:`, err)
             )
@@ -125,14 +150,14 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
                 const count = (subDoc.data()?.unreadCount as number) ?? 0
                 if (existing.unreadCount === count) return // no change
                 chatsMap.set(chatId, { ...existing, unreadCount: count })
-                setChats(sortChats(Array.from(chatsMap.values())))
+                publish(chatsMap)
               },
               (err: unknown) => console.error(`Unread count error for ${chatId}:`, err)
             )
             unreadUnsubscribers.set(chatId, unsubUnseen)
           })
 
-          setChats(sortChats(Array.from(chatsMap.values())))
+          publish(chatsMap)
           setLoading(false)
         },
         (err) => {
@@ -144,6 +169,7 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
     })
 
     return () => {
+      cancelled = true
       unsubscribeAuth()
       unsubscribeSnapshot?.()
       chatUnsubscribers.forEach(u => u())
@@ -181,7 +207,8 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
   return (
     <div className="space-y-2">
       {chats.map((chat) => {
-        const hasUnread = chat.unreadCount > 0
+        // The open chat is being read right now
+        const hasUnread = chat.unreadCount > 0 && chat.chatId !== selectedChatId
         return (
           <Card
             key={chat.chatId}

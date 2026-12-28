@@ -14,6 +14,9 @@ interface ChatRecipientBubbleProps {
   grandPrice?: number
   /** Show sender name above bubble (first in a run from this sender) */
   showName?: boolean
+  side?: 'left' | 'right'
+  /** False for the seller, who must not see the buyer's pay button */
+  canPay?: boolean
 }
 
 export function ChatRecipientBubble({
@@ -28,10 +31,17 @@ export function ChatRecipientBubble({
   agreedAmount,
   grandPrice,
   showName = false,
+  side = 'left',
+  canPay = true,
 }: ChatRecipientBubbleProps) {
+  const right = side === 'right'
+  const wrap = `flex px-1 ${right ? 'justify-end' : 'justify-start'}`
+  const row = `flex items-end gap-1.5 ${right ? 'flex-row-reverse' : ''}`
+  const tail = right ? 'rounded-br-md' : 'rounded-bl-md'
+  const nameAlign = right ? 'text-right justify-end' : ''
 
   const displayName = isAI
-    ? 'Clara (AI)'
+    ? 'Clara AI'
     : senderName
 
   const roleColour = isAI
@@ -43,13 +53,13 @@ export function ChatRecipientBubble({
   // ── Payment invoice bubble ──────────────────────────────────────────────
   if (type === 'payment' && paymentReferenceId) {
     return (
-      <div className="flex justify-start px-1">
+      <div className={wrap}>
         <div className="max-w-[78%] sm:max-w-sm lg:max-w-md space-y-0.5">
           {showName && (
-            <p className={`text-[10px] font-semibold pl-1 mb-0.5 ${roleColour}`}>{displayName}</p>
+            <p className={`text-[10px] font-semibold px-1 mb-0.5 ${nameAlign} ${roleColour}`}>{displayName}</p>
           )}
-          <div className="flex items-end gap-1.5">
-            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl rounded-bl-md px-4 py-3 space-y-2 shadow-sm">
+          <div className={row}>
+            <div className={`${tail} bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl px-4 py-3 space-y-2 shadow-sm`}>
               <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">🎉 Deal reached!</p>
               {agreedAmount && (
                 <p className="text-sm text-foreground">
@@ -61,12 +71,12 @@ export function ChatRecipientBubble({
                   Total (incl. platform fee): ₦{grandPrice.toLocaleString()}
                 </p>
               )}
-              <a
-                href={`/payment/${paymentReferenceId}`}
+              {canPay && <a
+                href="/transactions"
                 className="block w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl py-2 transition-colors"
               >
                 Pay Now →
-              </a>
+              </a>}
             </div>
             <span className="text-[10px] text-muted-foreground/70 shrink-0 pb-0.5">
               {formatTime(timestamp)}
@@ -80,10 +90,10 @@ export function ChatRecipientBubble({
   // ── System error bubble ─────────────────────────────────────────────────
   if (type === 'system-error') {
     return (
-      <div className="flex justify-start px-1">
+      <div className={wrap}>
         <div className="max-w-[78%] sm:max-w-sm">
-          <div className="flex items-end gap-1.5">
-            <div className="bg-destructive/10 border border-destructive/30 rounded-2xl rounded-bl-md px-3.5 py-2 shadow-sm">
+          <div className={row}>
+            <div className={`bg-destructive/10 border border-destructive/30 rounded-2xl ${tail} px-3.5 py-2 shadow-sm`}>
               <p className="text-sm text-destructive break-words whitespace-pre-wrap leading-relaxed">{text}</p>
             </div>
             <span className="text-[10px] text-muted-foreground/70 shrink-0 pb-0.5">
@@ -97,17 +107,17 @@ export function ChatRecipientBubble({
 
   // ── Standard bubble ─────────────────────────────────────────────────────
   return (
-    <div className="flex justify-start px-1">
+    <div className={wrap}>
       <div className="max-w-[78%] sm:max-w-sm lg:max-w-md space-y-0.5">
         {showName && (
-          <p className={`text-[10px] font-semibold pl-1 mb-0.5 flex items-center gap-1 ${roleColour}`}>
+          <p className={`text-[10px] font-semibold px-1 mb-0.5 flex items-center gap-1 ${nameAlign} ${roleColour}`}>
             {isAI && <Bot className="w-3 h-3" />}
             {displayName}
           </p>
         )}
-        <div className="flex items-end gap-1.5">
+        <div className={row}>
           <div
-            className={`rounded-2xl rounded-bl-md px-3.5 py-2 shadow-sm ${
+            className={`rounded-2xl ${tail} px-3.5 py-2 shadow-sm ${
               isAI
                 ? 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800'
                 : isSystemAdmin

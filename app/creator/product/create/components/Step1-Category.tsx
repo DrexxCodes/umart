@@ -80,7 +80,7 @@ export function Step1Category({ data, onChange, onNext }: Step1Props) {
     try {
       const res    = await fetch('/api/creator/products/categories')
       const result = await res.json()
-      if (result.success) setCategories(result.data)
+      if (result.success) setCategories(result.data.filter((c: { isActive?: boolean }) => c.isActive !== false))
     } catch (err) {
       console.error('Error fetching categories:', err)
     } finally {

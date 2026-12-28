@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { Timestamp, FieldValue } from 'firebase-admin/firestore'
+import { isAdminCategory } from '@/lib/categories'
 import { effectiveFloor } from '@/lib/ai/negotiation'
 import { after } from 'next/server'
 import { invalidate, NS } from '@/lib/cache'
@@ -123,8 +124,8 @@ export async function PATCH(
     if (!(Number(body.price) > 0) || Number(body.price) > 1e9 || !body.brand) {
       return NextResponse.json({ success: false, error: 'A brand and a positive price are required' }, { status: 400 })
     }
-    if (String(newCategory).includes('/')) {
-      return NextResponse.json({ success: false, error: 'Invalid category' }, { status: 400 })
+    if (!(await isAdminCategory(newCategory))) {
+      return NextResponse.json({ success: false, error: 'Please select one of the available categories' }, { status: 400 })
     }
 
     const title = body.model ? `${body.brand} ${body.model}` : body.brand
