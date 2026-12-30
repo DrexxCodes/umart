@@ -4,6 +4,7 @@ import React from "react"
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { AuthShell } from '@/components/auth/auth-shell'
 import { onAuthStateChanged, signInWithEmailAndPassword } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { loginResponse } from '@/lib/auth-response'
@@ -93,14 +94,14 @@ export default function LoginClient() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background to-background flex items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-md">
+    <AuthShell>
+      <Card className="w-full max-w-md border-0 bg-transparent shadow-none [&>div]:px-0 [&_input]:bg-card">
         <CardHeader className="space-y-2">
           <div className="flex items-center gap-2 mb-4">
             <div className="w-10 h-10 rounded bg-primary flex items-center justify-center">
-              <span className="font-bold text-primary-foreground">UH</span>
+              <span className="font-bold text-primary-foreground">UM</span>
             </div>
-            <span className="text-xl font-bold">uHomes Mart</span>
+            <span className="text-xl font-bold">U Mart</span>
           </div>
           <CardTitle className="text-2xl">Log In</CardTitle>
           <CardDescription>Enter your credentials to access your account</CardDescription>
@@ -186,6 +187,6 @@ export default function LoginClient() {
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthShell>
   )
 }

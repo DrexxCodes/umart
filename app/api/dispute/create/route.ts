@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
+import { isConfirmed } from '@/lib/confirmation'
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
@@ -54,8 +55,8 @@ export async function POST(req: NextRequest) {
     if (refData.status !== 'paid' && refData.status !== 'disputing') {
       return NextResponse.json({ success: false, error: 'Can only dispute paid transactions' }, { status: 400 })
     }
-    // Guard: if confirmedValue is true, can't dispute
-    if (refData.confirmedValue === true) {
+    // Guard: a confirmed order can't be disputed
+    if (isConfirmed(refData)) {
       return NextResponse.json({ success: false, error: 'Cannot dispute a transaction you have already confirmed value for' }, { status: 400 })
     }
 
@@ -78,37 +79,46 @@ export async function POST(req: NextRequest) {
     const now = Timestamp.now()
     const productName = refData.items?.[0]?.productName ?? 'your order'
 
-    const batch = adminDb.batch()
+    const refRef = adminDb.collection('references').doc(txnId)
+    const disputeRef = adminDb.collection('disputes').doc(txnId)
 
-    batch.set(adminDb.collection('disputes').doc(txnId), {
-      txnId,
-      buyerId,
-      sellerId,
-      creatorUID: sellerId,
-      buyerEmail,
-      sellerEmail,
-      title: title.trim(),
-      details: details.trim(),
-      attachments: Array.isArray(attachments) ? attachments.slice(0, 5) : [],
-      status: 'open',
-      productName,
-      grandPrice: refData.grandPrice ?? 0,
-      sellerPayout: refData.sellerPayout ?? 0,
-      buyerBankCode: bankCode,
-      buyerBankName: bankName,
-      buyerAccountNumber: String(accountNumber),
-      buyerAccountName: accountName,
-      buyerRecipientCode: null,
-      createdAt: now,
-      updatedAt: now,
+    // Checked again as we write, so a confirmation arriving meanwhile wins
+    const filed = await adminDb.runTransaction(async (tx) => {
+      const [fresh, existing] = await tx.getAll(refRef, disputeRef)
+      const current = fresh.data()
+      if (!current || isConfirmed(current) || !['paid', 'disputing'].includes(current.status) || existing.exists) {
+        return false
+      }
+
+      tx.set(disputeRef, {
+        txnId,
+        buyerId,
+        sellerId,
+        creatorUID: sellerId,
+        buyerEmail,
+        sellerEmail,
+        title: title.trim(),
+        details: details.trim(),
+        attachments: Array.isArray(attachments) ? attachments.slice(0, 5) : [],
+        status: 'open',
+        productName,
+        grandPrice: refData.grandPrice ?? 0,
+        sellerPayout: refData.sellerPayout ?? 0,
+        buyerBankCode: bankCode,
+        buyerBankName: bankName,
+        buyerAccountNumber: String(accountNumber),
+        buyerAccountName: accountName,
+        buyerRecipientCode: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      tx.update(refRef, { status: 'disputing', updatedAt: now })
+      return true
     })
 
-    batch.update(adminDb.collection('references').doc(txnId), {
-      status: 'disputing',
-      updatedAt: now,
-    })
-
-    await batch.commit()
+    if (!filed) {
+      return NextResponse.json({ success: false, error: 'This transaction can no longer be disputed. Refresh the page.' }, { status: 409 })
+    }
 
     return NextResponse.json({ success: true, message: 'Dispute created successfully' }, { status: 201 })
   } catch (error: any) {

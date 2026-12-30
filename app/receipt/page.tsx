@@ -6,6 +6,7 @@
 import { Metadata } from 'next'
 import { adminDb } from '@/lib/firebase-admin'
 import { ReceiptClient } from './client'
+import { protectBuyer } from '@/lib/receipt-privacy'
 
 export const metadata: Metadata = {
   title: 'Payment Receipt — Umart',
@@ -36,7 +37,7 @@ async function loadReceiptData(refId: string) {
       return s ? new Date(s * 1000).toISOString() : null
     }
 
-    return {
+    return await protectBuyer({
       refId,
       status:      ref.status      ?? 'pending',
       buyerName:   ref.buyerName   ?? null,
@@ -51,7 +52,7 @@ async function loadReceiptData(refId: string) {
       paidVia:     ref.paidVia      ?? null,
       createdAt:   toIso(ref.createdAt),
       paidAt:      toIso(ref.paidAt) ?? toIso(ref.updatedAt),
-    }
+    }, ref)
   } catch {
     return null
   }

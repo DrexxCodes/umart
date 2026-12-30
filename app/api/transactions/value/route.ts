@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
+import { confirmValue, isConfirmed } from '@/lib/confirmation'
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,38 +35,10 @@ export async function POST(req: NextRequest) {
 
     const buyerId = decodedToken.uid
 
-    // Fetch reference document
-    const refDoc = await adminDb.collection('references').doc(refId).get()
-
-    if (!refDoc.exists) {
-      return NextResponse.json(
-        { success: false, error: 'Reference not found' },
-        { status: 404 }
-      )
+    const result = await confirmValue(refId, buyerId)
+    if (result.error) {
+      return NextResponse.json({ success: false, error: result.error }, { status: result.status })
     }
-
-    const refData = refDoc.data()
-
-    // Verify buyer is the one confirming value
-    if (refData?.buyerId !== buyerId) {
-      return NextResponse.json(
-        { success: false, error: 'Only buyer can confirm value received' },
-        { status: 403 }
-      )
-    }
-
-    if (refData?.status !== 'paid') {
-      return NextResponse.json(
-        { success: false, error: 'This transaction has not been paid' },
-        { status: 409 }
-      )
-    }
-
-    // Update valueReceived to true
-    await adminDb.collection('references').doc(refId).update({
-      valueReceived: true,
-      updatedAt: new Date().toISOString(),
-    })
 
     return NextResponse.json(
       {
@@ -142,7 +115,7 @@ export async function GET(req: NextRequest) {
         success: true,
         data: {
           refId,
-          valueReceived: refData?.valueReceived || false,
+          valueReceived: isConfirmed(refData ?? {}),
         },
       },
       { status: 200 }

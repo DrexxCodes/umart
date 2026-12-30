@@ -1,7 +1,7 @@
 import { CreatorInvoiceClient } from './client'
 
 export const metadata = {
-  title: 'Create Invoice | uHomes Mart',
+  title: 'Create Invoice | U Mart',
   description: 'Create and send invoices to customers',
 }
 

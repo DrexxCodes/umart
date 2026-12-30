@@ -58,7 +58,8 @@ export interface TurnInput {
   /** Other figures a reply may quote (delivery fees from the seller's FAQs etc.) */
   extraPrices: number[]
   offTopicText: string
-  complete: (messages: ModelMessage[], tools: ModelTool[]) => Promise<Completion>
+  /** Omit to answer from the server's rules alone, with no model call */
+  complete?: (messages: ModelMessage[], tools: ModelTool[]) => Promise<Completion>
 }
 
 export type TurnResult =
@@ -121,6 +122,8 @@ export async function runClaraTurn(input: TurnInput): Promise<TurnResult> {
         : offerReply.rejected(o.price, listed, productTitle)
     return { kind: 'reply', text, approvedPrice: approved }
   }
+
+  if (!input.complete) return byRules()
 
   const messages: ModelMessage[] = [{ role: 'system', content: system }, ...history]
 

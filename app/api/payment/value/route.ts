@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { adminDb, adminAuth } from '@/lib/firebase-admin'
-import { Timestamp } from 'firebase-admin/firestore'
+import { adminAuth } from '@/lib/firebase-admin'
+import { confirmValue } from '@/lib/confirmation'
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,53 +34,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Fetch the reference document
-    const refDoc = await adminDb.collection('references').doc(refId).get()
-
-    if (!refDoc.exists) {
-      return NextResponse.json(
-        { success: false, error: 'Transaction not found' },
-        { status: 404 }
-      )
+    const result = await confirmValue(refId, buyerId)
+    if (result.error) {
+      return NextResponse.json({ success: false, error: result.error }, { status: result.status })
     }
-
-    const refData = refDoc.data()
-
-    // Verify user is the buyer
-    if (refData?.buyerId !== buyerId) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: You are not the buyer' },
-        { status: 403 }
-      )
-    }
-
-    // Verify status is 'paid'
-    if (refData?.status !== 'paid') {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Cannot confirm value: Transaction status must be paid' 
-        },
-        { status: 400 }
-      )
-    }
-
-    // Check if already confirmed
-    if (refData?.valueReceived === true) {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Value has already been confirmed' 
-        },
-        { status: 400 }
-      )
-    }
-
-    // Update valueReceived to true
-    await adminDb.collection('references').doc(refId).update({
-      valueReceived: true,
-      updatedAt: Timestamp.now(),
-    })
 
     return NextResponse.json(
       {

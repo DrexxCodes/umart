@@ -4,7 +4,7 @@ import { CreatorNav } from '@/components/nav/creator-nav'
 import { CreatorChatClient } from './client'
 
 export const metadata: Metadata = {
-  title: 'Chat - uHomes Mart Creator',
+  title: 'Chat - U Mart Creator',
   description: 'Chat with buyers',
 }
 

@@ -1,3 +1,4 @@
+import { isConfirmed } from '@/lib/confirmation'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -131,7 +132,7 @@ export async function POST(req: NextRequest) {
 
     if (refData.sellerId !== sellerId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
     if (refData.status !== 'paid')     return NextResponse.json({ success: false, error: 'Payment has not been completed for this transaction' }, { status: 400 })
-    if (!refData.valueReceived)        return NextResponse.json({ success: false, error: 'Buyer has not confirmed value received yet' }, { status: 400 })
+    if (!isConfirmed(refData))         return NextResponse.json({ success: false, error: 'Buyer has not confirmed value received yet' }, { status: 400 })
     if (refData.withdrawn)             return NextResponse.json({ success: false, error: 'Funds have already been withdrawn for this transaction' }, { status: 400 })
     if (refData.flagged)               return NextResponse.json({ success: false, error: 'This transaction has been flagged and cannot be processed' }, { status: 403 })
 

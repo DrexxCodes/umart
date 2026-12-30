@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { auth } from '@/lib/firebase'
 import { onAuthStateChanged, User } from 'firebase/auth'
 import { BuyerNav } from '@/components/nav/buyer-nav'
@@ -13,6 +14,8 @@ import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import Image from 'next/image'
 
 export default function BecomeCreatorPage() {
+  const router = useRouter()
+
   const [user,          setUser]          = useState<User | null>(null)
   const [token,         setToken]         = useState('')
   const [authReady,     setAuthReady]     = useState(false)
@@ -39,15 +42,18 @@ export default function BecomeCreatorPage() {
   // ── Auth ────────────────────────────────────────────────────────────────────
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
+      // Signed out: there's no token to load a profile with, so go to login and come back
+      if (!u) {
+        router.replace(`/auth/login?redirect=${encodeURIComponent('/seller/upgrade')}`)
+        return
+      }
       setUser(u)
       setAuthReady(true)
-      if (u) {
-        const t = await u.getIdToken()
-        setToken(t)
-      }
+      const t = await u.getIdToken()
+      setToken(t)
     })
     return () => unsub()
-  }, [])
+  }, [router])
 
   // ── Fetch user profile + compliance ────────────────────────────────────────
   useEffect(() => {

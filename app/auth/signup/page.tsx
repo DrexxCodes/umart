@@ -3,8 +3,8 @@ import { Suspense } from 'react'
 import SignupClient from './client'
 
 export const metadata: Metadata = {
-  title: 'Sign Up - uHomes Mart',
-  description: 'Create your uHomes Mart account',
+  title: 'Sign Up - U Mart',
+  description: 'Create your U Mart account',
 }
 
 export default function SignupPage() {

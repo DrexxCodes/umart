@@ -1,4 +1,4 @@
-# U Mart (uHomes Mart)
+# U Mart
 
 A full-stack escrow marketplace built with **Next.js 16**, **Firebase**, **Paystack**, designed for students and communities.
 

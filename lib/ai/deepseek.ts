@@ -22,11 +22,15 @@ export interface Completion {
   toolCalls: ToolCall[]
 }
 
+/** `clara_use=0` stops all DeepSeek requests. Absent or anything else means on. */
+export const claraUsesModel = () => process.env.clara_use?.trim() !== '0'
+
 export async function deepseekChat(
   messages: ModelMessage[],
   tools: ModelTool[] = [],
   opts: { maxTokens?: number; temperature?: number } = {},
 ): Promise<Completion> {
+  if (!claraUsesModel()) throw new Error('DeepSeek is turned off (clara_use=0)')
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey) throw new Error('DEEPSEEK_API_KEY is not set')
 

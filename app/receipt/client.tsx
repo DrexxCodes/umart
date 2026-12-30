@@ -30,6 +30,7 @@ interface ReceiptData {
   paidVia: string | null
   createdAt: string | null
   paidAt: string | null
+  masked?: boolean
 }
 
 interface ReceiptClientProps {
@@ -155,7 +156,8 @@ function Receipt({ data }: { data: ReceiptData }) {
     : 'Your payment is being processed. Please wait a moment.'
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6 print:block print:space-y-5">
+      <div className="space-y-5 lg:col-start-1 lg:row-start-1">
 
       {/* ── Hero status block ── */}
       <div className={`relative overflow-hidden rounded-3xl px-6 py-10 text-center ${
@@ -173,7 +175,9 @@ function Receipt({ data }: { data: ReceiptData }) {
         />
 
         <div className="relative flex flex-col items-center gap-4">
-          <StatusIcon status={data.status} />
+          <div className={isPaid ? 'my-6' : undefined}>
+            <StatusIcon status={data.status} />
+          </div>
 
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{headline}</h1>
@@ -201,6 +205,10 @@ function Receipt({ data }: { data: ReceiptData }) {
           <p className="mt-2 text-xs text-muted-foreground">Paid on {formatDate(data.paidAt)}</p>
         )}
       </div>
+
+      </div>
+
+      <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2">
 
       {/* ── Reference ID ── */}
       <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-5 py-4">
@@ -241,6 +249,18 @@ function Receipt({ data }: { data: ReceiptData }) {
             <User className="h-3.5 w-3.5 text-primary" />
             <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Buyer Details</p>
           </div>
+          {data.masked && (
+            <p className="border-b border-border px-5 py-3 text-xs text-muted-foreground print:hidden">
+              Hidden for privacy.{' '}
+              <Link
+                href={`/auth/login?redirect=${encodeURIComponent(`/receipt?refId=${data.refId}`)}`}
+                className="font-medium text-primary underline underline-offset-2"
+              >
+                Sign in as the buyer or seller
+              </Link>{' '}
+              to see these details.
+            </p>
+          )}
           <div className="divide-y divide-border/60 px-5">
             {data.buyerName && (
               <div className="flex items-center justify-between gap-4 py-3">
@@ -321,6 +341,10 @@ function Receipt({ data }: { data: ReceiptData }) {
         </div>
       )}
 
+      </div>
+
+      <div className="space-y-5 lg:col-start-1 lg:row-start-2 print:hidden">
+
       {/* ── Actions ── */}
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 pb-4">
         <Link
@@ -347,6 +371,7 @@ function Receipt({ data }: { data: ReceiptData }) {
           <Download className="h-3.5 w-3.5" />
           Save / Print Receipt
         </button>
+      </div>
       </div>
     </div>
   )
@@ -415,7 +440,7 @@ export function ReceiptClient({ initialData, refId }: ReceiptClientProps) {
         <p className="text-xs text-gray-500">umart.com.ng</p>
       </div>
 
-      <div className="mx-auto max-w-lg px-4 py-8 print:py-0 print:max-w-full">
+      <div className="mx-auto max-w-lg px-4 py-8 lg:max-w-5xl lg:py-12 print:py-0 print:max-w-full">
         {loading && !data ? (
           <ReceiptSkeleton />
         ) : !refId || (!data && !loading) ? (

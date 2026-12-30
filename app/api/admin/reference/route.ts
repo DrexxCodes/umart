@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
 
   await ref.update({
     valueReceived:          true,
+    confirmedValue:         true,
     valueReceivedAt:        FieldValue.serverTimestamp(),
     valueReceivedByAdmin:   admin.uid,
     updatedAt:              FieldValue.serverTimestamp(),

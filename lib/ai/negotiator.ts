@@ -8,7 +8,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { invalidate, NS } from '@/lib/cache'
 import { pushChatMessage } from '@/lib/chat-push'
 import { recordInvoiceCreated } from '@/lib/analytics'
-import { deepseekChat, type ModelMessage } from './deepseek'
+import { claraUsesModel, deepseekChat, type ModelMessage } from './deepseek'
 import { runClaraTurn } from './agent'
 import { checkOffer, effectiveFloor, pricesInText, validateReply } from './negotiation'
 import { AI_BOT_NAME, IDENTITY_REPLY, isIdentityQuestion, offTopicReply } from './persona'
@@ -118,11 +118,13 @@ async function turn(chatId: string): Promise<void> {
   if (agreedAmount) {
     // Invoice already open: answer questions only, no tools and no new price
     let text = `We've agreed ₦${agreedAmount.toLocaleString('en-NG')}. You can pay from the invoice above whenever you're ready.`
-    try {
-      const draft = await deepseekChat([{ role: 'system', content: system }, ...turns])
-      text = validateReply(draft.content, { listed, allowed: [agreedAmount, ...extraPrices] }) ?? text
-    } catch (err) {
-      console.error('[negotiator] reply failed:', (err as Error).message)
+    if (claraUsesModel()) {
+      try {
+        const draft = await deepseekChat([{ role: 'system', content: system }, ...turns])
+        text = validateReply(draft.content, { listed, allowed: [agreedAmount, ...extraPrices] }) ?? text
+      } catch (err) {
+        console.error('[negotiator] reply failed:', (err as Error).message)
+      }
     }
     await postReply(chatId, buyerId, sellerId, text, nextState)
     return
@@ -138,7 +140,7 @@ async function turn(chatId: string): Promise<void> {
     history: turns,
     extraPrices,
     offTopicText: offTopicReply(product.title),
-    complete: (messages, tools) => deepseekChat(messages, tools),
+    complete: claraUsesModel() ? (messages, tools) => deepseekChat(messages, tools) : undefined,
   })
 
   if (result.kind === 'book') {

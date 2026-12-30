@@ -3,8 +3,8 @@ import SuccessClient from './client'
 import { Suspense } from 'react'
 
 export const metadata: Metadata = {
-  title: 'Product Created - uHomes Mart',
-  description: 'Your product has been successfully created!',
+  title: 'Listing Live - Umart',
+  description: 'Your product is now live on Umart.',
 }
 
 export default function SuccessPage() {

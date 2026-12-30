@@ -428,7 +428,7 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
       )}
 
       <ChatProducts
-        key={chatId}
+        key={`products-${chatId}`}
         chatId={chatId}
         products={products}
         currentId={chatInfo?.productId}
@@ -517,7 +517,7 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
         </div>
       ) : (
         <ChatBox
-          key={chatId}
+          key={`box-${chatId}`}
           chatId={chatId}
           onSendMessage={handleSendMessage}
           disabled={!chatInfo}

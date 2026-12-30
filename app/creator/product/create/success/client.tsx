@@ -1,169 +1,233 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ArrowRight, Home } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { ArrowRight, Check, Eye, ImageOff, LayoutDashboard, MapPin, Plus, Share2 } from 'lucide-react'
+import { useAuth } from '@/components/auth-provider'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { CreatorNav } from '@/components/nav/creator-nav'
 
-export default function SuccessClient() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+interface CreatedProduct {
+  title: string
+  price: number
+  images?: string[]
+  condition?: string
+  location?: string
+  aiConfig?: { enabled?: boolean }
+}
+
+const CONFETTI_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
+
+function useConfetti() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const productId = searchParams.get('productId')
 
   useEffect(() => {
-    // Confetti animation
     const canvas = canvasRef.current
-    if (!canvas) return
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     canvas.width = window.innerWidth
     canvas.height = window.innerHeight
 
-    const particles: any[] = []
-    const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
-
-    // Create confetti particles
-    for (let i = 0; i < 100; i++) {
-      particles.push({
-        x: Math.random() * canvas.width,
-        y: -10,
-        vx: (Math.random() - 0.5) * 8,
-        vy: Math.random() * 4 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        size: Math.random() * 6 + 2,
-        rotation: Math.random() * Math.PI * 2,
-        rotationVel: (Math.random() - 0.5) * 0.2,
-      })
-    }
+    let particles = Array.from({ length: 120 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -10 - Math.random() * 120,
+      vx: (Math.random() - 0.5) * 6,
+      vy: Math.random() * 3 + 2,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      size: Math.random() * 6 + 3,
+      rotation: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.2,
+    }))
+    let frame = 0
 
     const animate = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-
-      particles.forEach((p, index) => {
-        p.y += p.vy
+      for (const p of particles) {
         p.x += p.vx
-        p.vy += 0.1 // gravity
-        p.rotation += p.rotationVel
-
+        p.y += p.vy
+        p.vy += 0.08
+        p.rotation += p.spin
         ctx.save()
         ctx.translate(p.x, p.y)
         ctx.rotate(p.rotation)
         ctx.fillStyle = p.color
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size)
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2)
         ctx.restore()
-
-        // Remove particles that have fallen off screen
-        if (p.y > canvas.height) {
-          particles.splice(index, 1)
-        }
-      })
-
-      if (particles.length > 0) {
-        requestAnimationFrame(animate)
       }
+      particles = particles.filter((p) => p.y <= canvas.height)
+      if (particles.length) frame = requestAnimationFrame(animate)
     }
-
     animate()
 
-    // Handle window resize
-    const handleResize = () => {
-      canvas.width = window.innerWidth
-      canvas.height = window.innerHeight
-    }
-
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    return () => cancelAnimationFrame(frame)
   }, [])
 
+  return canvasRef
+}
+
+export default function SuccessClient() {
+  const router = useRouter()
+  const productId = useSearchParams().get('productId')
+  const { user, loading: authLoading } = useAuth()
+  const canvasRef = useConfetti()
+
+  const [product, setProduct] = useState<CreatedProduct | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [imageFailed, setImageFailed] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (authLoading) return
+    if (!user || !productId) {
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const token = await user.getIdToken()
+        const res = await fetch(`/api/creator/product/${encodeURIComponent(productId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const result = await res.json()
+        if (!cancelled && res.ok) setProduct(result.data)
+      } catch (err) {
+        console.error('[create/success] could not load product:', err)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authLoading, user, productId])
+
+  const name = product?.title ?? 'Your product'
+  const image = imageFailed ? undefined : product?.images?.[0]
+
+  const share = async () => {
+    const url = `${window.location.origin}/product/${productId}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: name, text: `${name} is on Umart`, url })
+      } else {
+        await navigator.clipboard.writeText(url)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 2000)
+      }
+    } catch {
+      // Share sheet dismissed or clipboard blocked: nothing to do
+    }
+  }
+
+  const nextSteps = [
+    product?.aiConfig?.enabled
+      ? 'Clara will reply to buyers and handle price offers. You can take over any chat.'
+      : "Reply quickly when buyers message you. We'll notify you.",
+    'Share your listing link to reach buyers faster.',
+    'Edit the price, photos or details any time from My Products.',
+  ]
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 relative overflow-hidden">
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 pointer-events-none"
-      />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div className="hero-glow" />
+      <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-20" />
 
-      <div className="relative z-10 max-w-md w-full space-y-8">
-        <div className="text-center space-y-4">
-          <div className="flex justify-center">
-            <div className="relative">
-              <div className="absolute inset-0 animate-ping opacity-75 bg-green-400 rounded-full w-24 h-24" />
-              <CheckCircle2 className="w-24 h-24 text-green-500 relative" />
-      {/* <CreatorNav />   */}
+      <main className="relative z-10 w-full max-w-md space-y-6">
+        <header className="fade-up space-y-3 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-500 text-white ring-8 ring-green-500/15">
+            <Check className="h-7 w-7" strokeWidth={3} />
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight">You're live!</h1>
+          {loading ? (
+            <div className="mx-auto h-5 w-64 animate-pulse rounded-full bg-muted" />
+          ) : (
+            <p className="text-balance text-muted-foreground">
+              <span className="font-semibold text-foreground">{name}</span> has been created and buyers
+              on Umart can now see it.
+            </p>
+          )}
+        </header>
+
+        <Card className="fade-up overflow-hidden p-0">
+          <div className="relative aspect-[4/3] bg-muted">
+            {loading ? (
+              <div className="absolute inset-0 animate-pulse" />
+            ) : image ? (
+              // Plain img: listing photos can come from any host
+              <img
+                src={image}
+                alt={name}
+                onError={() => setImageFailed(true)}
+                className="absolute inset-0 h-full w-full object-contain"
+              />
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                <ImageOff className="h-8 w-8" />
+                <span className="text-sm">No photo to show</span>
+              </div>
+            )}
+          </div>
+
+          {product && (
+            <div className="space-y-2 p-5">
+              <h2 className="break-words text-lg font-semibold leading-snug">{product.title}</h2>
+              <p className="text-2xl font-bold text-price">
+                ₦{Number(product.price).toLocaleString('en-NG')}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                {product.condition && <span className="capitalize">{product.condition}</span>}
+                {product.location && (
+                  <span className="flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {product.location}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="text-3xl sm:text-4xl font-bold">Congratulations!</h1>
-            <p className="text-lg text-muted-foreground">
-              Your product has been successfully created and is now live on uHomes Mart
-            </p>
-          </div>
-        </div>
-
-        {/* Product Details Card */}
-        <Card className="p-6 space-y-4">
-          <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">Product ID</p>
-            <p className="font-mono text-sm font-medium break-all">
-              {productId || 'N/A'}
-            </p>
-          </div>
-
-          <div className="border-t border-border pt-4 space-y-2">
-            <p className="text-sm font-medium">What's next?</p>
-            <ul className="text-sm text-muted-foreground space-y-2">
-              <li className="flex gap-2">
-                <span className="text-primary">•</span>
-                <span>Your product is now visible to buyers</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="text-primary">•</span>
-                <span>You'll receive notifications when buyers contact you</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="text-primary">•</span>
-                <span>Manage all your listings from your dashboard</span>
-              </li>
-            </ul>
-          </div>
+          )}
         </Card>
 
-        {/* Action Buttons */}
-        <div className="space-y-3">
-          <Button
-            onClick={() => router.push('/creator/dashboard')}
-            className="w-full gap-2"
-            size="lg"
-          >
-            Go to Dashboard
-            <ArrowRight className="w-4 h-4" />
-          </Button>
+        {productId && (
+          <div className="grid grid-cols-2 gap-3">
+            <Button size="lg" asChild>
+              <Link href={`/product/${productId}`}>
+                <Eye />
+                View listing
+              </Link>
+            </Button>
+            <Button size="lg" variant="outline" onClick={share}>
+              {copied ? <Check /> : <Share2 />}
+              {copied ? 'Link copied' : 'Share'}
+            </Button>
+          </div>
+        )}
 
-          <Button
-            onClick={() => router.push('/creator/product/create')}
-            variant="outline"
-            className="w-full"
-            size="lg"
-          >
-            Create Another Product
-          </Button>
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-sm font-semibold">What happens now</h2>
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            {nextSteps.map((step) => (
+              <li key={step} className="flex gap-2">
+                <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{step}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-          <Button
-            onClick={() => router.push('/')}
-            variant="ghost"
-            className="w-full gap-2"
-          >
-            <Home className="w-4 h-4" />
-            Back to Home
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="ghost" onClick={() => router.push('/creator/product/create')}>
+            <Plus />
+            List another
+          </Button>
+          <Button variant="ghost" onClick={() => router.push('/creator/dashboard')}>
+            <LayoutDashboard />
+            Dashboard
           </Button>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

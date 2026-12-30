@@ -1,12 +1,12 @@
 // app/api/receipt/route.ts
 //
-// Public-ish endpoint as no auth token required.
-// The refId itself acts as the secret (the invoice reference).
-// Returns only buyer-safe fields — seller payout and seller identity are omitted.
+// No login required. Buyer contact details are masked unless the session cookie
+// belongs to the buyer or seller of the order. Seller payout is never returned.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { confirmPayment } from '@/lib/payments'
+import { protectBuyer } from '@/lib/receipt-privacy'
 
 export const runtime = 'nodejs'
 
@@ -64,28 +64,27 @@ export async function GET(req: NextRequest) {
       return null
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        refId,
-        status:      paymentStatus,
-        buyerName:   ref.buyerName   ?? null,
-        buyerEmail:  ref.buyerEmail  ?? null,
-        buyerPhone:  ref.buyerPhone  ?? null,
-        sellerName,
-        items:       ref.items        ?? [],
-        itemsTotal:  ref.itemsTotal   ?? 0,
-        shippingFee: ref.shippingFee  ?? 0,
-        platformFee: ref.platformFee  ?? 0,
-        grandPrice:  ref.grandPrice   ?? 0,
-        paidVia:     current.paidVia  ?? null,
-        channel:     current.channel  ?? null,
-        cardType:    current.cardType ?? null,
-        createdAt:   toIso(ref.createdAt),
-        paidAt:      paidAt ? (typeof paidAt === 'string' ? paidAt : toIso(paidAt)) : null,
-        updatedAt:   toIso(ref.updatedAt),
-      },
-    })
+    const data = await protectBuyer({
+      refId,
+      status:      paymentStatus,
+      buyerName:   ref.buyerName   ?? null,
+      buyerEmail:  ref.buyerEmail  ?? null,
+      buyerPhone:  ref.buyerPhone  ?? null,
+      sellerName,
+      items:       ref.items        ?? [],
+      itemsTotal:  ref.itemsTotal   ?? 0,
+      shippingFee: ref.shippingFee  ?? 0,
+      platformFee: ref.platformFee  ?? 0,
+      grandPrice:  ref.grandPrice   ?? 0,
+      paidVia:     current.paidVia  ?? null,
+      channel:     current.channel  ?? null,
+      cardType:    current.cardType ?? null,
+      createdAt:   toIso(ref.createdAt),
+      paidAt:      paidAt ? (typeof paidAt === 'string' ? paidAt : toIso(paidAt)) : null,
+      updatedAt:   toIso(ref.updatedAt),
+    }, ref)
+
+    return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error: any) {
     console.error('[receipt API]', error)
     return NextResponse.json(

@@ -3,7 +3,7 @@ import { BuyerNav } from '@/components/nav/buyer-nav'
 import { ChatClient } from './client'
 
 export const metadata: Metadata = {
-  title: 'Chat - uHomes Mart',
+  title: 'Chat - U Mart',
   description: 'Chat with other users',
 }
 

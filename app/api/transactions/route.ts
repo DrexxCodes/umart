@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
+import { isConfirmed } from '@/lib/confirmation'
 
 type TransactionType = 'purchase' | 'sale'
 
@@ -75,9 +76,10 @@ export async function GET(req: NextRequest) {
             platformFee: d.platformFee ?? 0,
             grandPrice: d.grandPrice ?? 0,
             status: d.status ?? null,
-            valueReceived: d.valueReceived ?? false,
+            valueReceived: isConfirmed(d),
             withdrawn: d.withdrawn ?? false,
-            confirmedValue: d.confirmedValue ?? false,
+            confirmedValue: isConfirmed(d),
+            paidAt: d.paidAt ?? null,
             createdAt: d.createdAt,
             updatedAt: d.updatedAt,
           },
@@ -136,9 +138,9 @@ export async function GET(req: NextRequest) {
           grandPrice: d.grandPrice ?? 0,
           buyerBearsBurden: d.buyerBearsBurden ?? true,
           status: d.status ?? null,
-          valueReceived: d.valueReceived ?? false,
+          valueReceived: isConfirmed(d),
           withdrawn: d.withdrawn ?? false,
-          confirmedValue: d.confirmedValue ?? false,
+          confirmedValue: isConfirmed(d),
           createdAt: d.createdAt,         // needed for date display on list
         }
       })
