@@ -144,7 +144,7 @@ export function FcmPermissionPrompt() {
   if (!signedIn || state !== 'prompting') return null
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-300">
+    <div className="fixed bottom-[calc(1rem+var(--tabbar,0px))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-300">
       <div className="bg-card border border-border rounded-2xl shadow-2xl p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="flex-shrink-0 w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">

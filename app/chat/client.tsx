@@ -40,7 +40,7 @@ export function ChatClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100dvh-70px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-70px-var(--tabbar,0px))]">
         <p className="text-muted-foreground">Loading...</p>
       </div>
     )
@@ -48,5 +48,5 @@ export function ChatClient() {
 
   if (!isAuthenticated) return null
 
-  return <ChatLayout openId={openId} className="h-[calc(100dvh-70px)]" />
+  return <ChatLayout openId={openId} className="h-[calc(100dvh-70px-var(--tabbar,0px))]" />
 }

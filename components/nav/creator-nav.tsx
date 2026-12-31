@@ -5,10 +5,11 @@ import { usePathname } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import {
   Moon, Sun, LayoutDashboard, Plus, Package, MessageCircle,
-  DollarSign, BadgeDollarSign, Menu, X, ShieldAlert, BookOpen, Compass, Store,
+  DollarSign, BadgeDollarSign, ShieldAlert, BookOpen, Compass, Store,
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { SellerTour, START_TOUR_EVENT } from '@/components/tour/seller-tour'
+import { MobileTabBar } from './mobile-tab-bar'
 
 const navItems = [
   { tour: 'dashboard',    label: 'Dashboard',      href: '/creator/dashboard',           icon: LayoutDashboard },
@@ -21,14 +22,26 @@ const navItems = [
   { tour: 'catalogue',    label: 'Catalogue',      href: '/creator/catalogue',           icon: BookOpen },
 ]
 
+// Shown on the bottom bar, with shorter names so they fit
+const TAB_LABELS: Record<string, string> = {
+  dashboard: 'Dashboard',
+  products: 'Products',
+  chats: 'Chats',
+  transactions: 'Payments',
+}
+
+const tabs = navItems.filter((i) => i.tour in TAB_LABELS).map((i) => ({ ...i, label: TAB_LABELS[i.tour] }))
+const more = [
+  ...navItems.filter((i) => !(i.tour in TAB_LABELS)),
+  { label: 'Back to shopping', href: '/', icon: Store },
+]
+
 export function CreatorNav() {
   const { theme, setTheme } = useTheme()
   const pathname = usePathname()
-  const [isOpen, setIsOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
-  useEffect(() => { setIsOpen(false) }, [pathname])
 
   const current = navItems.find((i) => pathname.startsWith(i.href))?.label ?? 'Seller'
 
@@ -59,7 +72,6 @@ export function CreatorNav() {
   )
 
   const startTour = () => {
-    setIsOpen(false)
     window.dispatchEvent(new Event(START_TOUR_EVENT))
   }
 
@@ -89,26 +101,17 @@ export function CreatorNav() {
           <div className="lg:hidden">{brand}</div>
           <p className="hidden text-lg font-bold lg:block">{current}</p>
           <div className="flex items-center gap-1.5">
-            <Link href="/creator/product/create" className="hidden items-center gap-1.5 rounded-full bg-price px-4 py-2 text-sm font-semibold text-white sm:flex">
-              <Plus className="h-4 w-4" /> New listing
+            <Link href="/creator/product/create" aria-label="New listing" className="flex items-center gap-1.5 rounded-full bg-price p-2 text-sm font-semibold text-white sm:px-4">
+              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">New listing</span>
             </Link>
-            <button onClick={startTour} aria-label="Take the tour" className="rounded-full p-2 hover:bg-muted lg:hidden">
-              <Compass className="h-5 w-5" />
-            </button>
             <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" className="rounded-full p-2 hover:bg-muted">
               {!mounted ? <div className="h-5 w-5" /> : theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>
-            <button onClick={() => setIsOpen(!isOpen)} aria-label="Toggle menu" aria-expanded={isOpen} className="rounded-full p-2 hover:bg-muted lg:hidden">
-              {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
           </div>
         </div>
-        {isOpen && (
-          <nav className="absolute inset-x-0 top-16 flex flex-col gap-1 border-b border-border bg-card p-3 shadow-lg lg:hidden">
-            {links}
-          </nav>
-        )}
       </header>
+
+      <MobileTabBar tabs={tabs} more={more} action={{ label: 'Take the tour', icon: Compass, onClick: startTour }} />
 
       <SellerTour autoStart={pathname === '/creator/dashboard'} />
     </>

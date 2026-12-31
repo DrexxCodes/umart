@@ -6,7 +6,7 @@ import { onSnapshot, doc } from 'firebase/firestore'
 import { getThread, mergeMessages, saveMessages, syncCursor, type CachedMessage } from '@/lib/chat-cache'
 import { messagesQuery, toMessage } from '@/lib/chat-sync'
 import { auth, db } from '@/lib/firebase'
-import { convertToDate, getChatDayLabel, getDayKey } from '@/lib/timestamp'
+import { convertToDate, formatTime, getChatDayLabel, getDayKey } from '@/lib/timestamp'
 import { Loader2, ArrowLeftRight, ChevronLeft } from 'lucide-react'
 import { ChatProducts } from './ChatProducts'
 import type { ChatProduct } from '@/lib/chat-products'
@@ -45,6 +45,20 @@ function DaySeparator({ label }: { label: string }) {
       </span>
       <div className="flex-1 h-px bg-border/60" />
     </div>
+  )
+}
+
+// ── System notice: flat text, no bubble or sender name ───────────────────────
+function SystemMessage({ text, timestamp, isError }: { text: string; timestamp: Date; isError: boolean }) {
+  return (
+    <p
+      className={`my-1 px-6 text-center text-xs leading-relaxed break-words whitespace-pre-wrap ${
+        isError ? 'text-destructive' : 'text-muted-foreground'
+      }`}
+    >
+      {text}
+      <span className="ml-1.5 text-[10px] opacity-60">{formatTime(timestamp)}</span>
+    </p>
   )
 }
 
@@ -472,7 +486,13 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
                   key={message.id}
                   className={idx > 0 && group.messages[idx - 1].senderId === message.senderId ? 'mt-0.5' : 'mt-2'}
                 >
-                  {isMine ? (
+                  {message.senderId === 'system' ? (
+                    <SystemMessage
+                      text={message.text}
+                      timestamp={msgDate}
+                      isError={message.type === 'system-error'}
+                    />
+                  ) : isMine ? (
                     <ChatSenderBubble
                       text={message.text}
                       senderName={message.senderName}

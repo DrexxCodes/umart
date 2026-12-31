@@ -48,7 +48,7 @@ export function CreatorChatClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100dvh-64px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-64px-var(--tabbar,0px))]">
         <div className="text-center">
           <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-muted-foreground">Loading chat...</p>
@@ -78,11 +78,11 @@ export function CreatorChatClient() {
 
   if (!isAuthenticated) {
     return (
-      <div className="flex items-center justify-center min-h-[calc(100dvh-64px)]">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-64px-var(--tabbar,0px))]">
         <p className="text-muted-foreground">Redirecting to login...</p>
       </div>
     )
   }
 
-  return <ChatLayout openId={openId} className="h-[calc(100dvh-64px)]" />
+  return <ChatLayout openId={openId} className="h-[calc(100dvh-64px-var(--tabbar,0px))]" />
 }

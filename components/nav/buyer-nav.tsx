@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useTheme } from 'next-themes'
-import { Moon, Sun, Home, Grid, MessageCircle, User, History, Menu, X, Store, ShieldAlert, Gift } from 'lucide-react'
+import { Moon, Sun, Home, Grid, MessageCircle, User, History, Store, ShieldAlert, Gift } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { MobileTabBar } from './mobile-tab-bar'
 
 const PROTECTED_PREFIXES = ['/creator', '/admin', '/chat', '/dashboard', '/disputes', '/transactions', '/referrals']
 
@@ -22,7 +23,6 @@ function getIsCreatorCookie(): boolean {
 
 export function BuyerNav() {
   const { theme, setTheme } = useTheme()
-  const [isOpen, setIsOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [authReady, setAuthReady] = useState(false)
@@ -39,8 +39,6 @@ export function BuyerNav() {
     })
     return unsubscribe
   }, [])
-
-  const toggleMenu = () => setIsOpen(!isOpen)
 
   const navItems = [
     { label: 'Home',        href: '/',             icon: Home },
@@ -62,13 +60,20 @@ export function BuyerNav() {
     if (authReady && isProtected(href) && !isLoggedIn) {
       e.preventDefault()
       router.push(`/auth/login?redirect=${encodeURIComponent(href)}`)
-      setIsOpen(false)
     }
   }
 
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href))
 
+  const tabHrefs = ['/', '/categories', '/chat', '/transactions']
+  const tabs = navItems.filter((i) => tabHrefs.includes(i.href))
+  const more = [
+    ...navItems.filter((i) => !tabHrefs.includes(i.href)),
+    { ...sellerItem, icon: Store },
+  ]
+
   return (
+    <>
     <nav className="sticky top-0 z-50 w-full px-3 pt-3 sm:px-6">
       <div className="mx-auto max-w-7xl rounded-[1.75rem] border border-border bg-card/90 px-3 shadow-sm backdrop-blur">
         <div className="flex h-14 items-center justify-between gap-2">
@@ -121,33 +126,11 @@ export function BuyerNav() {
                 <span className="sm:hidden">Sell</span>
               </Link>
             )}
-            <button onClick={toggleMenu} className="rounded-full p-2 transition-colors hover:bg-muted lg:hidden" aria-label="Toggle menu" aria-expanded={isOpen}>
-              {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
           </div>
         </div>
-
-        {isOpen && (
-          <div className="grid grid-cols-2 gap-1.5 pb-3 lg:hidden">
-            {navItems.map((item) => {
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={(e) => { handleNavClick(e, item.href); setIsOpen(false) }}
-                  className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium ${
-                    isActive(item.href) ? 'bg-ink text-ink-foreground' : 'bg-muted/60'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </Link>
-              )
-            })}
-          </div>
-        )}
       </div>
     </nav>
+    <MobileTabBar tabs={tabs} more={more} onNavigate={handleNavClick} />
+    </>
   )
 }

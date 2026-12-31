@@ -57,7 +57,7 @@ export function IosInstallPrompt() {
   return (
     <div
       className="
-        fixed bottom-0 left-0 right-0 z-[60]
+        fixed bottom-[var(--tabbar,0px)] left-0 right-0 z-[60]
         flex justify-center
         px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]
         animate-in slide-in-from-bottom-4 fade-in duration-400

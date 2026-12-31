@@ -178,6 +178,14 @@
   body:has([data-creator-shell]) footer { padding-left: 16rem; }
 }
 
+/* Bottom menu: keep content, footer and pop-ups clear of it */
+@media (max-width: 1023px) {
+  body:has([data-tab-bar]) {
+    --tabbar: calc(4rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--tabbar);
+  }
+}
+
 /* Phones: scrolling only (no pinch or double-tap zoom), and our own pull to refresh */
 @media (pointer: coarse) {
   html { touch-action: pan-x pan-y; }
