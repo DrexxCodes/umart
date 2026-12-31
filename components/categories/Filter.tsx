@@ -260,7 +260,7 @@ export function Filter({ onFilterChange, filterOptions }: FilterProps) {
 
       {/* Desktop Sidebar */}
       <div className="hidden lg:block">
-        <Card className="p-4 sticky top-20">
+        <Card className="p-4 sticky top-4 lg:top-20">
           <h3 className="font-semibold text-foreground mb-4">Filters</h3>
           {renderFilterContent()}
         </Card>

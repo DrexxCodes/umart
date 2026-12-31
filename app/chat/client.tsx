@@ -48,5 +48,5 @@ export function ChatClient() {
 
   if (!isAuthenticated) return null
 
-  return <ChatLayout openId={openId} className="h-[calc(100dvh-70px-var(--tabbar,0px))]" />
+  return <ChatLayout openId={openId} className="h-[calc(100dvh-var(--tabbar,0px))] lg:h-[calc(100dvh-70px)]" />
 }

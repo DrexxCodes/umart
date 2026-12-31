@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import { BuyerNav } from '@/components/nav/buyer-nav'
 import { SearchBar, SearchFilters } from '@/components/home/SearchBar'
 import { SearchResults } from '@/components/home/SearchResults'
-import { HERO_IMAGE } from '@/lib/imagery'
+import { BannerCarousel } from '@/components/home/BannerCarousel'
 
 const POPULAR = ['iPhone', 'Laptop', 'Headphones', 'Generator', 'Sneakers']
 import { ProductList } from '@/components/home/ProductList'
@@ -92,29 +91,7 @@ export default function HomePage() {
           ))}
         </div>
 
-        {!hasSearched && (
-          <section className="mt-4 grid overflow-hidden rounded-3xl bg-card md:grid-cols-2">
-            <div className="flex flex-col justify-center gap-4 p-7 sm:p-10">
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05]">
-                Good finds, fair prices, money held safe.
-              </h1>
-              <p className="max-w-md text-muted-foreground">
-                Buy from sellers near you. Haggle in chat, and your payment stays in escrow until you confirm delivery.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Link href="/categories" className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-ink-foreground">
-                  Browse categories
-                </Link>
-                <Link href="/seller/upgrade" className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted">
-                  Start selling
-                </Link>
-              </div>
-            </div>
-            <div className="relative min-h-52 bg-gradient-to-br from-amber-200 to-orange-300 md:min-h-80">
-              <Image src={HERO_IMAGE} alt="" fill priority className="object-cover" sizes="(max-width: 768px) 100vw, 50vw" />
-            </div>
-          </section>
-        )}
+        {!hasSearched && <BannerCarousel />}
 
         <section className="mt-6">
           {hasSearched ? (

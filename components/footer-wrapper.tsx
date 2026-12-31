@@ -14,5 +14,6 @@ export function FooterWrapper() {
     (p) => pathname === p || pathname.startsWith(p + '/')
   )
   if (hide) return null
-  return <Footer />
+  // data-app-footer lets the installed app hide it (globals.css)
+  return <div data-app-footer><Footer /></div>
 }

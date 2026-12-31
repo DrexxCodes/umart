@@ -65,6 +65,7 @@ export async function invalidate(...namespaces: string[]): Promise<void> {
 export const NS = {
   products: 'products',
   categories: 'categories',
+  banners: 'banners',
   dashboard: (uid: string) => `dash:${uid}`,
   user: (uid: string) => `user:${uid}`,
 }

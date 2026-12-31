@@ -104,7 +104,7 @@ export function CreatorNav() {
             <Link href="/creator/product/create" aria-label="New listing" className="flex items-center gap-1.5 rounded-full bg-price p-2 text-sm font-semibold text-white sm:px-4">
               <Plus className="h-4 w-4" /> <span className="hidden sm:inline">New listing</span>
             </Link>
-            <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" className="rounded-full p-2 hover:bg-muted">
+            <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" className="hidden rounded-full p-2 hover:bg-muted lg:block">
               {!mounted ? <div className="h-5 w-5" /> : theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>
           </div>

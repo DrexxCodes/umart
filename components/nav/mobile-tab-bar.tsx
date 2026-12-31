@@ -3,9 +3,10 @@
 // Bottom menu for phones and tablets: the essentials as tabs, everything else in a "More" sheet.
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useTheme } from 'next-themes'
 import { useEffect, useState, type MouseEvent } from 'react'
 import * as Sheet from '@radix-ui/react-dialog'
-import { Ellipsis, X, type LucideIcon } from 'lucide-react'
+import { Ellipsis, Moon, Sun, X, type LucideIcon } from 'lucide-react'
 
 export interface TabItem {
   label: string
@@ -26,6 +27,8 @@ interface MobileTabBarProps {
 export function MobileTabBar({ tabs, more, onNavigate, action }: MobileTabBarProps) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const { resolvedTheme, setTheme } = useTheme()
+  const dark = resolvedTheme === 'dark'
 
   useEffect(() => { setOpen(false) }, [pathname])
 
@@ -88,6 +91,14 @@ export function MobileTabBar({ tabs, more, onNavigate, action }: MobileTabBarPro
                   {label}
                 </Link>
               ))}
+              <button
+                type="button"
+                onClick={() => setTheme(dark ? 'light' : 'dark')}
+                className="flex flex-col items-center gap-2 rounded-2xl bg-muted/60 px-2 py-4 text-center text-xs font-medium"
+              >
+                {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+                {dark ? 'Light mode' : 'Dark mode'}
+              </button>
               {action && (
                 <button
                   type="button"

@@ -74,7 +74,7 @@ export function BuyerNav() {
 
   return (
     <>
-    <nav className="sticky top-0 z-50 w-full px-3 pt-3 sm:px-6">
+    <nav className="hidden lg:block sticky top-0 z-50 w-full px-3 pt-3 sm:px-6">
       <div className="mx-auto max-w-7xl rounded-[1.75rem] border border-border bg-card/90 px-3 shadow-sm backdrop-blur">
         <div className="flex h-14 items-center justify-between gap-2">
           <Link href="/" className="flex flex-shrink-0 items-center gap-2">
