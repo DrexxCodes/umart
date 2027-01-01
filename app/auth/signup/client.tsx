@@ -174,9 +174,7 @@ export default function SignupClient() {
       <Card className="w-full max-w-md sm:max-w-lg border-0 bg-transparent shadow-none [&>div]:px-0 [&_input]:bg-card">
         <CardHeader className="space-y-2">
           <div className="flex items-center gap-2 mb-4">
-            <div className="w-10 h-10 rounded bg-primary flex items-center justify-center">
-              <span className="font-bold text-primary-foreground">UM</span>
-            </div>
+            <img src="/logo.jpg" alt="Umart logo" className="w-10 h-10 shrink-0 rounded-full object-cover" />
             <span className="text-xl font-bold">U Mart</span>
           </div>
           <CardTitle className="text-2xl">Create Account</CardTitle>

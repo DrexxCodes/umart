@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { unregisterPush } from '@/lib/push-client'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Loader2, Mail, Phone, Calendar, Shield, Ban } from 'lucide-react'
+import { Loader2, Mail, Phone, Calendar, Shield, Ban, LayoutDashboard } from 'lucide-react'
 import { BuyerNav } from '@/components/nav/buyer-nav'
 import { ProfilePhoto } from '@/components/profile-photo'
 
@@ -168,6 +169,14 @@ export function ProfileClient() {
             </div>
           ))}
         </Card>
+
+        {roles.isAdmin && (
+          <Button asChild className="h-11 w-full rounded-full">
+            <Link href="/admin">
+              <LayoutDashboard className="h-4 w-4" /> Open admin page
+            </Link>
+          </Button>
+        )}
 
         {groups.map(({ icon: Icon, title, rows }) => (
           <Card key={title} className="gap-0 px-4 py-4">

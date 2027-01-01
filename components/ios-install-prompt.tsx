@@ -68,9 +68,7 @@ export function IosInstallPrompt() {
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <div className="flex items-center gap-2.5">
             {/* App icon */}
-            <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-sm shrink-0">
-              <span className="text-xs font-black text-primary-foreground tracking-tight">UM</span>
-            </div>
+            <img src="/logo.jpg" alt="Umart logo" className="w-10 h-10 shrink-0 rounded-full object-cover" />
             <div>
               <p className="text-sm font-bold text-foreground leading-tight">Add to Home Screen</p>
               <p className="text-xs text-muted-foreground">Get the full app experience</p>

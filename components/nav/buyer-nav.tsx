@@ -78,7 +78,7 @@ export function BuyerNav() {
       <div className="mx-auto max-w-7xl rounded-[1.75rem] border border-border bg-card/90 px-3 shadow-sm backdrop-blur">
         <div className="flex h-14 items-center justify-between gap-2">
           <Link href="/" className="flex flex-shrink-0 items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">UM</span>
+            <img src="/logo.jpg" alt="Umart logo" className="h-9 w-9 shrink-0 rounded-full object-cover" />
             <span className="hidden font-bold sm:inline">U Mart</span>
           </Link>
 

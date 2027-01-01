@@ -14,6 +14,8 @@ export interface TabItem {
   icon: LucideIcon
   /** Target name for the seller tour */
   tour?: string
+  /** Active only on this exact path, for section roots like /admin */
+  exact?: boolean
 }
 
 interface MobileTabBarProps {
@@ -32,7 +34,7 @@ export function MobileTabBar({ tabs, more, onNavigate, action }: MobileTabBarPro
 
   useEffect(() => { setOpen(false) }, [pathname])
 
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href))
+  const isActive = ({ href, exact }: TabItem) => (exact || href === '/' ? pathname === href : pathname.startsWith(href))
   const tabClass = (active: boolean) =>
     `flex h-16 min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-1 text-[11px] font-medium ${
       active ? 'text-price' : 'text-muted-foreground'
@@ -44,22 +46,25 @@ export function MobileTabBar({ tabs, more, onNavigate, action }: MobileTabBarPro
       aria-label="Main menu"
       className="fixed inset-x-0 bottom-0 z-50 flex border-t border-border bg-card pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden"
     >
-      {tabs.map(({ label, href, icon: Icon, tour }) => (
+      {tabs.map((item) => {
+        const { label, href, icon: Icon, tour } = item
+        return (
         <Link
           key={href}
           href={href}
           data-tour={tour}
           onClick={(e) => onNavigate?.(e, href)}
-          aria-current={isActive(href) ? 'page' : undefined}
-          className={tabClass(isActive(href))}
+          aria-current={isActive(item) ? 'page' : undefined}
+          className={tabClass(isActive(item))}
         >
           <Icon className="h-5 w-5" />
           <span className="max-w-full truncate">{label}</span>
         </Link>
-      ))}
+        )
+      })}
 
       <Sheet.Root open={open} onOpenChange={setOpen}>
-        <Sheet.Trigger className={tabClass(open || more.some((i) => isActive(i.href)))}>
+        <Sheet.Trigger className={tabClass(open || more.some(isActive))}>
           <Ellipsis className="h-5 w-5" />
           <span>More</span>
         </Sheet.Trigger>
@@ -77,20 +82,23 @@ export function MobileTabBar({ tabs, more, onNavigate, action }: MobileTabBarPro
               </Sheet.Close>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {more.map(({ label, href, icon: Icon }) => (
+              {more.map((item) => {
+                const { label, href, icon: Icon } = item
+                return (
                 <Link
                   key={href}
                   href={href}
                   onClick={(e) => { onNavigate?.(e, href); setOpen(false) }}
-                  aria-current={isActive(href) ? 'page' : undefined}
+                  aria-current={isActive(item) ? 'page' : undefined}
                   className={`flex flex-col items-center gap-2 rounded-2xl px-2 py-4 text-center text-xs font-medium ${
-                    isActive(href) ? 'bg-ink text-ink-foreground' : 'bg-muted/60'
+                    isActive(item) ? 'bg-ink text-ink-foreground' : 'bg-muted/60'
                   }`}
                 >
                   <Icon className="h-5 w-5" />
                   {label}
                 </Link>
-              ))}
+                )
+              })}
               <button
                 type="button"
                 onClick={() => setTheme(dark ? 'light' : 'dark')}

@@ -66,7 +66,7 @@ export function CreatorNav() {
 
   const brand = (
     <Link href="/creator/dashboard" className="flex items-center gap-2">
-      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">UM</span>
+      <img src="/logo.jpg" alt="Umart logo" className="h-9 w-9 shrink-0 rounded-full object-cover" />
       <span className="font-bold">U Mart Seller</span>
     </Link>
   )

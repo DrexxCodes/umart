@@ -10,9 +10,7 @@ export function Footer() {
           {/* ── Column 1: About Umart ─────────────────────────────────────── */}
           <div className="space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
-                <span className="text-xs font-bold text-primary-foreground">UM</span>
-              </div>
+              <img src="/logo.jpg" alt="Umart logo" className="w-8 h-8 shrink-0 rounded-full object-cover" />
               <span className="font-bold text-lg tracking-tight">U Mart</span>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">

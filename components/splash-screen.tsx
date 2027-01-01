@@ -80,7 +80,7 @@ export function SplashScreen() {
       )}
       <div className="absolute inset-x-0 bottom-0 flex h-1/2 flex-col items-center justify-end gap-4 bg-gradient-to-t from-black via-black/75 to-transparent px-6 pb-[calc(3rem+env(safe-area-inset-bottom))] text-center">
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-lg font-bold">UM</span>
+          <img src="/logo.jpg" alt="Umart logo" className="h-12 w-12 shrink-0 rounded-full object-cover" />
           <span className="text-3xl font-bold">Umart</span>
         </div>
         <p className="text-sm text-white/90">{firstRun ? 'We are setting up things for you...' : 'Good finds, fair prices.'}</p>

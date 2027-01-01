@@ -6,9 +6,10 @@ import { useTheme } from 'next-themes'
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, Package, Tag, Users,
-  Sun, Moon, ChevronRight, ShieldCheck, X, Menu,
+  Sun, Moon, ChevronRight, Store,
   LayoutList, ShieldAlert, Gift, Images, Bell, Wallet,
 } from 'lucide-react'
+import { MobileTabBar } from './mobile-tab-bar'
 
 const NAV_ITEMS = [
   { label: 'Dashboard',  href: '/admin',             icon: LayoutDashboard, exact: true  },
@@ -24,25 +25,27 @@ const NAV_ITEMS = [
   { label: 'Users',      href: '/admin/users',       icon: Users,           exact: false },
 ]
 
+// Bottom bar on phones: the daily jobs as tabs, the rest under More
+const TAB_HREFS = ['/admin', '/admin/pay-queue', '/admin/disputes', '/admin/users']
+const tabs = NAV_ITEMS.filter((i) => TAB_HREFS.includes(i.href))
+const more = [
+  ...NAV_ITEMS.filter((i) => !TAB_HREFS.includes(i.href)),
+  { label: 'Back to app', href: '/', icon: Store },
+]
+
 export function AdminNav() {
   const pathname = usePathname()
   const { theme, setTheme } = useTheme()
-  const [mounted,    setMounted]    = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
-  useEffect(() => { setMobileOpen(false) }, [pathname])
-  useEffect(() => {
-    document.body.style.overflow = mobileOpen ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
-  }, [mobileOpen])
 
   const isActive = (href: string, exact: boolean) => {
     if (exact) return pathname === href
     return pathname === href || pathname.startsWith(href + '/')
   }
 
-  const NavLinks = ({ onClick }: { onClick?: () => void }) => (
+  const NavLinks = () => (
     <>
       {NAV_ITEMS.map(({ label, href, icon: Icon, exact }) => {
         const active = isActive(href, exact)
@@ -50,7 +53,6 @@ export function AdminNav() {
           <Link
             key={href}
             href={href}
-            onClick={onClick}
             className={`
               group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
               transition-all duration-150
@@ -97,9 +99,7 @@ export function AdminNav() {
       >
         {/* Logo */}
         <div className="flex items-center gap-2.5 px-4 py-5 border-b border-border">
-          <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4 text-primary-foreground" />
-          </div>
+          <img src="/logo.jpg" alt="Umart logo" className="w-7 h-7 shrink-0 rounded-full object-cover" />
           <div>
             <p className="text-xs font-bold tracking-widest uppercase text-foreground">U Mart</p>
             <p className="text-[0.6rem] text-muted-foreground tracking-widest uppercase">Admin</p>
@@ -122,40 +122,12 @@ export function AdminNav() {
         px-4 py-3 bg-background/95 backdrop-blur-sm border-b border-border"
       >
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded bg-primary flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-primary-foreground" />
-          </div>
+          <img src="/logo.jpg" alt="Umart logo" className="w-7 h-7 shrink-0 rounded-full object-cover" />
           <span className="text-sm font-bold tracking-widest uppercase text-foreground">U Mart Admin</span>
         </div>
-        <button
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-          className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
       </div>
 
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <>
-          <div
-            className="lg:hidden fixed inset-0 z-30 bg-black/60 backdrop-blur-[2px]"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="lg:hidden fixed top-[53px] left-0 bottom-0 z-40 w-64 max-w-[80vw]
-            bg-background border-r border-border flex flex-col
-            animate-in slide-in-from-left-2 duration-200"
-          >
-            <nav className="flex-1 px-2 py-4 space-y-0.5 overflow-y-auto">
-              <NavLinks onClick={() => setMobileOpen(false)} />
-            </nav>
-            <div className="px-2 py-4 border-t border-border">
-              <ThemeToggle />
-            </div>
-          </div>
-        </>
-      )}
+      <MobileTabBar tabs={tabs} more={more} />
     </>
   )
 }
