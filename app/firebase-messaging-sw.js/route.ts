@@ -42,7 +42,16 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 
-self.addEventListener('install', () => self.skipWaiting())
+// Offline screen: saved at install, shown when a page can't be loaded
+const OFFLINE_CACHE = 'umart-offline-v1'
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((c) => c.add('/offline.html')).catch(() => {}))
+  self.skipWaiting()
+})
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match('/offline.html')) || Response.error()))
+})
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js')

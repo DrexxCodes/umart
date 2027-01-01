@@ -181,7 +181,7 @@
 /* Bottom menu: keep content, footer and pop-ups clear of it */
 @media (max-width: 1023px) {
   body:has([data-tab-bar]) {
-    --tabbar: calc(4rem + env(safe-area-inset-bottom, 0px));
+    --tabbar: calc(4.5rem + env(safe-area-inset-bottom, 0px));
     padding-bottom: var(--tabbar);
   }
 }
@@ -200,6 +200,16 @@
     -webkit-user-drag: none;
   }
 }
+
+/* Splash: only in the installed app, once per launch */
+#splash { display: none; }
+@media (display-mode: standalone) {
+  #splash { display: block; }
+  /* Safety net if the app's code never loads */
+  html:not(.splash-done) #splash { animation: splash-timeout 0s 12s forwards; }
+}
+.splash-done #splash { display: none; }
+@keyframes splash-timeout { to { visibility: hidden; } }
 
 /* Phones: scrolling only (no pinch or double-tap zoom), and our own pull to refresh */
 @media (pointer: coarse) {

@@ -1,3 +1,5 @@
+import { SplashScreen } from '@/components/splash-screen'
+import { OfflineBanner } from '@/components/offline-banner'
 import { AppFeel } from '@/components/app-feel'
 import React from "react"
 import type { Metadata, Viewport } from 'next'
@@ -50,7 +52,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head />
+      <head>
+        {/* Runs before first paint so a reload doesn't flash the splash again */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(sessionStorage.getItem('umart_splash_done'))document.documentElement.classList.add('splash-done')}catch(e){}" }} />
+      </head>
       <body className="font-sans antialiased flex flex-col min-h-screen">
         <ThemeProvider>
           <AuthProvider>
@@ -67,6 +72,8 @@ export default function RootLayout({
         <ServiceWorkerRegistrar />
         {/* Mounted globally so every signed-in device has a push token */}
         <AppFeel />
+        <SplashScreen />
+        <OfflineBanner />
         <FcmPermissionPrompt />
         <IosInstallPrompt />
         <MobileGestures />
