@@ -7,7 +7,7 @@
   --background: oklch(0.962 0.004 250);
   --ink: oklch(0.19 0.015 255);
   --ink-foreground: oklch(0.985 0 0);
-  --price: oklch(0.63 0.19 42);
+  --price: var(--primary);
   --foreground: oklch(0.15 0.02 240);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.15 0.02 240);
@@ -38,7 +38,7 @@
   --background: oklch(0.14 0.005 250);
   --ink: oklch(0.96 0 0);
   --ink-foreground: oklch(0.16 0.01 250);
-  --price: oklch(0.74 0.16 55);
+  --price: var(--primary);
   --foreground: oklch(0.98 0.01 0);
   --card: oklch(0.18 0.01 240);
   --card-foreground: oklch(0.98 0.01 0);

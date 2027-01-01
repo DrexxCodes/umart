@@ -236,6 +236,18 @@ export async function PATCH(
       }
     }
 
+    // Keep every earlier price for the graph on the product page
+    const productRef = adminDb.collection('products').doc(productId)
+    const current = (await productRef.get()).data()
+    if (current && Number(current.price) !== updateData.price) {
+      const points = [{ price: updateData.price, at: Date.now() }]
+      // First change: record what it was listed at too
+      if (!current.priceHistory?.length) {
+        points.unshift({ price: Number(current.price), at: current.createdAt?.toMillis?.() ?? Date.now() - 1 })
+      }
+      batch.update(productRef, { priceHistory: FieldValue.arrayUnion(...points) })
+    }
+
     await batch.commit()
 
     return NextResponse.json(

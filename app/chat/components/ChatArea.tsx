@@ -6,6 +6,7 @@ import { onSnapshot, doc } from 'firebase/firestore'
 import { getThread, mergeMessages, saveMessages, syncCursor, type CachedMessage } from '@/lib/chat-cache'
 import { messagesQuery, toMessage } from '@/lib/chat-sync'
 import { auth, db } from '@/lib/firebase'
+import { UserAvatar } from '@/components/user-avatar'
 import { convertToDate, formatTime, getChatDayLabel, getDayKey } from '@/lib/timestamp'
 import { Loader2, ArrowLeftRight, ChevronLeft } from 'lucide-react'
 import { ChatProducts } from './ChatProducts'
@@ -391,6 +392,7 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
   const isSellerView  = !!currentUserId && currentUserId === chatInfo?.creatorId
   const isAIActive    = !!chatInfo?.aiEnabled && !chatInfo?.humanTookOver
   const dayGroups     = groupByDay(messages)
+  const otherUid      = participants.find((p) => p.uid !== currentUserId)?.uid
   const otherName     = participants.find((p) => p.uid !== currentUserId)?.fullname
   const products: ChatProduct[] = chatInfo?.products?.length
     ? chatInfo.products
@@ -404,6 +406,7 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
       {/* ── Top bar ── */}
       <div className="flex min-h-12 items-center gap-2 px-4 py-1 border-b border-border shrink-0">
         {backButton}
+        {otherUid && <UserAvatar seed={otherUid} className="h-9 w-9" />}
         <h2 className="min-w-0 flex-1 truncate text-sm font-bold">{otherName ?? 'Chat'}</h2>
 
         <button
@@ -425,15 +428,15 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
       {isSellerView && chatInfo?.aiEnabled && (
         <div className={`flex shrink-0 items-center gap-2 px-4 py-1.5 text-xs font-medium ${
           isAIActive
-            ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300'
-            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
+            ? 'bg-primary/10 text-primary'
+            : 'bg-primary/10 text-primary'
         }`}>
           <span>{isAIActive ? '🤖 Clara is negotiating for you' : '👤 You are in control'}</span>
           <button
             onClick={isAIActive ? handleTakeover : handleHandBackToAI}
             disabled={takeoverLoading}
             className={`ml-auto rounded-full px-3 py-1 text-white transition-colors disabled:opacity-50 ${
-              isAIActive ? 'bg-violet-600 hover:bg-violet-700' : 'bg-amber-600 hover:bg-amber-700'
+              isAIActive ? 'bg-primary hover:bg-primary/90' : 'bg-primary hover:bg-primary/90'
             }`}
           >
             {takeoverLoading ? 'Switching…' : isAIActive ? 'Take Over' : 'Hand Back to Clara'}
@@ -532,7 +535,7 @@ export function ChatArea({ chatId, onBack, onOpenChat }: ChatAreaProps) {
 
       {/* The seller only reads while Clara is in control */}
       {isSellerView && isAIActive ? (
-        <div className="shrink-0 border-t border-border bg-violet-50 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-xs text-violet-700 dark:bg-violet-950/30 dark:text-violet-300 md:pb-3">
+        <div className="shrink-0 border-t border-border bg-primary/10 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-xs text-primary md:pb-3">
           Read only while Clara handles this chat. Tap <strong>Take Over</strong> to reply.
         </div>
       ) : (

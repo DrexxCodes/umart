@@ -11,9 +11,9 @@ interface StatCardProps {
 const accentMap = {
   default: 'bg-muted text-foreground',
   green:   'bg-emerald-500/10 text-emerald-500',
-  amber:   'bg-amber-500/10 text-amber-500',
+  amber:   'bg-primary/10 text-primary',
   blue:    'bg-blue-500/10 text-blue-500',
-  violet:  'bg-violet-500/10 text-violet-500',
+  violet:  'bg-primary/10 text-primary',
 }
 
 export function StatCard({ label, value, sub, icon: Icon, accent = 'default' }: StatCardProps) {

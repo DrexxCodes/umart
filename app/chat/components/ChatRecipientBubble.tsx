@@ -45,7 +45,7 @@ export function ChatRecipientBubble({
     : senderName
 
   const roleColour = isAI
-    ? 'text-violet-600 dark:text-violet-400'
+    ? 'text-primary'
     : isSystemAdmin ? 'text-destructive'
     : isCreator ? 'text-blue-600 dark:text-blue-400'
     : 'text-muted-foreground'
@@ -119,9 +119,9 @@ export function ChatRecipientBubble({
           <div
             className={`rounded-2xl ${tail} px-3.5 py-2 shadow-sm ${
               isAI
-                ? 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800'
+                ? 'bg-primary/10 border border-primary/25'
                 : isSystemAdmin
-                ? 'bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800'
+                ? 'bg-primary/10 border border-primary/25'
                 : 'bg-muted'
             }`}
           >

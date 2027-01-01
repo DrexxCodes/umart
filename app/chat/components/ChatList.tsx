@@ -1,5 +1,6 @@
 'use client'
 
+import { UserAvatar } from '@/components/user-avatar'
 import { useEffect, useState, useCallback } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import {
@@ -224,6 +225,7 @@ export function ChatList({ selectedChatId, onSelectChat }: ChatListProps) {
             <div className="flex justify-between items-start mb-1.5">
               {/* Name + unread badge */}
               <div className="flex items-center gap-2 min-w-0">
+                <UserAvatar seed={chat.participantId || chat.chatId} />
                 <h3 className={`font-semibold text-sm truncate ${hasUnread ? 'text-foreground' : 'text-foreground/80'}`}>
                   {chat.participantName || `Chat: ${chat.chatId.slice(0, 8)}`}
                 </h3>

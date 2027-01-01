@@ -17,8 +17,8 @@ interface RelatedProduct {
 const CONDITION_BADGE: Record<string, string> = {
   'New':      'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
   'Like New': 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30',
-  'Good':     'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
-  'Fair':     'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30',
+  'Good':     'bg-primary/10 text-primary border-primary/25',
+  'Fair':     'bg-primary/10 text-primary border-primary/25',
   'Damaged':  'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30',
 }
 

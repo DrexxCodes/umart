@@ -1,5 +1,6 @@
 'use client'
 
+import { PriceHistory, type PricePoint } from './PriceHistory'
 import { MapPin, Clock, Tag, Layers, AlertTriangle } from 'lucide-react'
 
 interface Product {
@@ -18,8 +19,8 @@ interface Product {
 const CONDITION_STYLES: Record<string, { cls: string; dot: string }> = {
   'New':      { cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30', dot: 'bg-emerald-500' },
   'Like New': { cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30',               dot: 'bg-sky-500' },
-  'Good':     { cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',       dot: 'bg-amber-500' },
-  'Fair':     { cls: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30',   dot: 'bg-orange-500' },
+  'Good':     { cls: 'bg-primary/10 text-primary border-primary/25',       dot: 'bg-primary' },
+  'Fair':     { cls: 'bg-primary/10 text-primary border-primary/25',   dot: 'bg-primary' },
   'Damaged':  { cls: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30',               dot: 'bg-red-500' },
 }
 
@@ -56,6 +57,7 @@ export function ProductDetails({ product }: { product: Product }) {
         <p className="text-4xl font-extrabold tracking-tight text-primary">
           ₦{product.price.toLocaleString()}
         </p>
+        <PriceHistory price={product.price} history={(product as { priceHistory?: PricePoint[] }).priceHistory} />
       </div>
 
       {/* ── Quick meta row ─────────────────────── */}

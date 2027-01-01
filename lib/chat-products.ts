@@ -15,11 +15,9 @@ export function toChatProduct(id: string, data?: Record<string, any>, fallbackNa
   }
 }
 
-/** Adds or refreshes a product, keeping the order in which products were first discussed. */
+/** Adds or refreshes a product and puts it last, so the last entry is the one just asked about. */
 export function addChatProduct(list: ChatProduct[], next: ChatProduct): ChatProduct[] {
-  return list.some((p) => p.id === next.id)
-    ? list.map((p) => (p.id === next.id ? next : p))
-    : [...list, next]
+  return [...list.filter((p) => p.id !== next.id), next]
 }
 
 export interface ListedChatProduct extends ChatProduct {

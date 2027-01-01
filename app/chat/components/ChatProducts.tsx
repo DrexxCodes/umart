@@ -2,7 +2,7 @@
 
 // The product under discussion, plus a sheet (phones) / drawer (larger screens)
 // listing every product this person has messaged a seller about.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import * as Sheet from '@radix-ui/react-dialog'
 import { Loader2, Package, ShoppingBag, X } from 'lucide-react'
@@ -34,9 +34,6 @@ export function ChatProducts({ chatId, products, currentId, onOpenChat }: Props)
   const [data, setData] = useState<ChatProductsResponse | null>(null)
   const [error, setError] = useState('')
 
-  if (!products.length) return null
-  const current = products.find((p) => p.id === currentId) ?? products[products.length - 1]
-
   const load = async () => {
     setError('')
     try {
@@ -49,6 +46,18 @@ export function ChatProducts({ chatId, products, currentId, onOpenChat }: Props)
       setError('Could not load products. Close this and try again.')
     }
   }
+
+  // The tray holds one item: the product added last
+  const last = products.find((p) => p.id === currentId) ?? products[products.length - 1]
+  const missingImage = !!last && !last.image
+
+  // Older chats saved no picture, so look it up
+  useEffect(() => {
+    if (missingImage && auth.currentUser) load()
+  }, [missingImage, last?.id])
+
+  if (!last) return null
+  const current = { ...last, image: last.image ?? data?.products.find((p) => p.id === last.id)?.image ?? null }
 
   const row = (p: ListedChatProduct) => {
     const body = (
