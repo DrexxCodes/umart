@@ -191,6 +191,16 @@
   [data-app-footer] { display: none; }
 }
 
+/* Installed app on touch screens: holding an item shouldn't open the browser's preview menu */
+@media (display-mode: standalone) and (pointer: coarse) {
+  body { -webkit-touch-callout: none; }
+  a, button, img, nav {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+}
+
 /* Phones: scrolling only (no pinch or double-tap zoom), and our own pull to refresh */
 @media (pointer: coarse) {
   html { touch-action: pan-x pan-y; }

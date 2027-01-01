@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, Package, Tag, Users,
   Sun, Moon, ChevronRight, ShieldCheck, X, Menu,
-  LayoutList, ShieldAlert, Gift, Images,
+  LayoutList, ShieldAlert, Gift, Images, Bell, Wallet,
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -18,6 +18,8 @@ const NAV_ITEMS = [
   { label: 'Inventory',  href: '/admin/inventory',   icon: Package,         exact: false },
   { label: 'Categories', href: '/admin/categories',  icon: Tag,             exact: false },
   { label: 'Banners',    href: '/admin/banners',     icon: Images,          exact: false },
+  { label: 'Notify',     href: '/admin/notifications', icon: Bell,          exact: false },
+  { label: 'Payouts',    href: '/admin/payouts',     icon: Wallet,          exact: false },
   { label: 'Referrals',  href: '/admin/referrals',   icon: Gift,            exact: false },
   { label: 'Users',      href: '/admin/users',       icon: Users,           exact: false },
 ]

@@ -1,4 +1,5 @@
-import { isConfirmed } from '@/lib/confirmation'
+import { readSettings, saleBlock, sellerBlock, settingsRef } from '@/lib/payouts'
+import { sendPayout } from '@/lib/payout-transfer'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -43,18 +44,22 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'refId is required' }, { status: 400 })
     }
 
-    const doc = await adminDb.collection('payQueue').doc(refId).get()
-    if (!doc.exists) return NextResponse.json({ success: true, data: null })
-
-    const data = doc.data()!
-    const refDocForFlag = await adminDb.collection('references').doc(refId).get()
-    if (refDocForFlag.exists && refDocForFlag.data()?.flagged) {
-      return NextResponse.json(
-        { success: false, error: 'This transaction has been flagged and cannot be processed' },
-        { status: 403 }
-      )
+    const [doc, sale, seller, config] = await adminDb.getAll(
+      adminDb.collection('payQueue').doc(refId),
+      adminDb.collection('references').doc(refId),
+      adminDb.collection('users').doc(userId),
+      settingsRef(),
+    )
+    if (sale.data()?.sellerId !== userId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
+    }
+    if (!doc.exists || doc.data()!.status === 'failed') {
+      const settings = readSettings(config.data())
+      const reason = sellerBlock(seller.data(), settings) ?? saleBlock(sale.data()!, settings)
+      return NextResponse.json({ success: true, data: null, reason })
     }
 
+    const data = doc.data()!
     return NextResponse.json({
       success: true,
       data: {
@@ -108,10 +113,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Missing refId' }, { status: 400 })
     }
 
-    // Idempotency — if a payQueue doc already exists, return its current state
-    const existingDoc = await adminDb.collection('payQueue').doc(refId).get()
-    if (existingDoc.exists) {
-      const existing = existingDoc.data()!
+    const queueRef = adminDb.collection('payQueue').doc(refId)
+    const saleRef = adminDb.collection('references').doc(refId)
+    const sellerRef = adminDb.collection('users').doc(sellerId)
+
+    // Idempotency: a live request is returned as it is; a failed one may be retried
+    const [existingDoc, refDoc, sellerSnap, config] = await adminDb.getAll(queueRef, saleRef, sellerRef, settingsRef())
+    if (!refDoc.exists) {
+      return NextResponse.json({ success: false, error: 'Transaction reference not found' }, { status: 404 })
+    }
+    const refData = refDoc.data()!
+    if (refData.sellerId !== sellerId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
+
+    const existing = existingDoc.data()
+    if (existing && existing.status !== 'failed') {
       return NextResponse.json({
         success: true,
         data: {
@@ -124,17 +139,9 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    const refDoc = await adminDb.collection('references').doc(refId).get()
-    if (!refDoc.exists) {
-      return NextResponse.json({ success: false, error: 'Transaction reference not found' }, { status: 404 })
-    }
-    const refData = refDoc.data()!
-
-    if (refData.sellerId !== sellerId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
-    if (refData.status !== 'paid')     return NextResponse.json({ success: false, error: 'Payment has not been completed for this transaction' }, { status: 400 })
-    if (!isConfirmed(refData))         return NextResponse.json({ success: false, error: 'Buyer has not confirmed value received yet' }, { status: 400 })
-    if (refData.withdrawn)             return NextResponse.json({ success: false, error: 'Funds have already been withdrawn for this transaction' }, { status: 400 })
-    if (refData.flagged)               return NextResponse.json({ success: false, error: 'This transaction has been flagged and cannot be processed' }, { status: 403 })
+    const settings = readSettings(config.data())
+    const blocked = sellerBlock(sellerSnap.data(), settings) ?? saleBlock(refData, settings)
+    if (blocked) return NextResponse.json({ success: false, error: blocked }, { status: 403 })
 
     const payoutAmount: number = refData.sellerPayout ?? refData.grandPrice ?? 0
     if (payoutAmount <= 0) {
@@ -183,11 +190,18 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    const sellerDoc = await adminDb.collection('users').doc(sellerId).get()
-    const sellerData = sellerDoc.data() ?? {}
+    const sellerData = sellerSnap.data() ?? {}
 
-    // ── Write payQueue entry — no transfer initiated, no withdrawn flag set ───
-    await adminDb.collection('payQueue').doc(refId).set({
+    // Checked again inside the transaction, so a new flag, dispute or second tap can't slip in
+    const queued = await adminDb.runTransaction(async (tx) => {
+      const [queue, sale, seller, current] = await tx.getAll(queueRef, saleRef, sellerRef, settingsRef())
+      if (queue.exists && queue.data()!.status !== 'failed') return { error: 'This withdrawal was already requested' }
+      const now = readSettings(current.data())
+      const error = sellerBlock(seller.data(), now) ?? saleBlock(sale.data()!, now)
+      if (error) return { error }
+
+      tx.set(queueRef, {
+      attempt: (queue.data()?.attempt ?? 0) + 1,
       refId,
       sellerId,
       buyerId:         refData.buyerId,
@@ -205,13 +219,18 @@ export async function POST(req: NextRequest) {
       completedAt:     null,
       createdAt:       FieldValue.serverTimestamp(),
       updatedAt:       FieldValue.serverTimestamp(),
+      })
+      return { automatic: now.automatic }
     })
+    if (queued.error) return NextResponse.json({ success: false, error: queued.error }, { status: 409 })
+
+    const status = queued.automatic ? await sendPayout(refId) : 'pending'
 
     return NextResponse.json(
       {
         success: true,
         data: {
-          status:       'pending',
+          status,
           payoutAmount,
           pendingAt:    new Date().toISOString(),
           completedAt:  null,

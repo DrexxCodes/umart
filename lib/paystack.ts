@@ -142,6 +142,19 @@ export async function initiateTransfer(params: {
   return data.data
 }
 
+// ── Transfer status ───────────────────────────────────────────────────────────
+// null when Paystack has no such transfer; throws if it can't be asked.
+export async function getTransferStatus(reference: string): Promise<string | null> {
+  const res = await fetch(`${BASE_URL}/transfer/verify/${encodeURIComponent(reference)}`, {
+    headers: headers(),
+    cache: 'no-store',
+  })
+  const data = await res.json().catch(() => null)
+  if (data?.status) return data.data.status
+  if (res.status === 404 || (res.status === 400 && /not found/i.test(data?.message ?? ''))) return null
+  throw new Error(data?.message || `Paystack transfer check failed (${res.status})`)
+}
+
 // ── Refund (Paystack uses "refund" endpoint) ──────────────────────────────────
 export async function createRefund(params: {
   transaction: string   // Paystack transaction ID or reference

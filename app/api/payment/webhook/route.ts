@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { verifyWebhookSignature } from '@/lib/paystack'
 import { confirmAttempt } from '@/lib/payments'
+import { completePayout, failPayout } from '@/lib/payouts'
 
 async function getRawBody(req: NextRequest): Promise<{ buf: Buffer; text: string }> {
   const chunks: Uint8Array[] = []
@@ -67,37 +68,8 @@ async function handleTransferSuccess(data: Record<string, unknown>) {
   const reference = (data.reference as string) ?? ''
 
   if (reference.startsWith('withdraw-')) {
-    const refId = reference.replace(/^withdraw-/, '').replace(/-\d+$/, '')
-
-    const payQueueDoc = await adminDb.collection('payQueue').doc(refId).get()
-    if (!payQueueDoc.exists) {
-      console.warn(`[webhook/paystack] transfer.success — payQueue not found: ${refId}`)
-      return
-    }
-
-    const { payoutAmount = 0 } = payQueueDoc.data()!
-    const { year: y, month: m, day: d } = getNigerianDateParts()
-
-    // NOTE: withdrawn=true and seller stats are now set atomically by the admin
-    // PATCH /api/admin/payQueue when they mark status=completed.
-    // The webhook just marks the queue entry status to reflect Paystack's response.
-    // If the admin marked it completed before the webhook fires, skip.
-    if (payQueueDoc.data()!.status === 'completed') {
-      console.log(`[webhook/paystack] transfer.success — already completed: ${refId}`)
-      return
-    }
-
-    const batch = adminDb.batch()
-
-    batch.update(adminDb.collection('payQueue').doc(refId), {
-      status:       'processing',
-      processingAt: FieldValue.serverTimestamp(),
-      transferCode: data.transfer_code,
-      updatedAt:    FieldValue.serverTimestamp(),
-    })
-
-    await batch.commit()
-    console.log(`[webhook/paystack] transfer.success (payout) — marked processing — refId: ${refId}, ₦${payoutAmount}`)
+    const refId = await currentPayout(reference)
+    if (refId) await completePayout(refId, { transferCode: data.transfer_code })
   }
 
   if (reference.startsWith('refund-')) {
@@ -137,27 +109,8 @@ async function handleTransferFailed(data: Record<string, unknown>, eventType: st
     : ((data.gateway_response as string) ?? 'Transfer failed')
 
   if (reference.startsWith('withdraw-')) {
-    const refId = reference.replace(/^withdraw-/, '').replace(/-\d+$/, '')
-
-    const payQueueDoc = await adminDb.collection('payQueue').doc(refId).get()
-    if (!payQueueDoc.exists) return
-
-    const batch = adminDb.batch()
-
-    batch.update(adminDb.collection('payQueue').doc(refId), {
-      status:        'failed',
-      failureReason,
-      failedAt:      FieldValue.serverTimestamp(),
-      updatedAt:     FieldValue.serverTimestamp(),
-    })
-
-    batch.update(adminDb.collection('references').doc(refId), {
-      withdrawn:  false,
-      updatedAt:  FieldValue.serverTimestamp(),
-    })
-
-    await batch.commit()
-    console.log(`[webhook/paystack] ${eventType} (payout) — refId: ${refId}`)
+    const refId = await currentPayout(reference)
+    if (refId) await failPayout(refId, failureReason)
     return
   }
 
@@ -179,11 +132,9 @@ async function handleTransferFailed(data: Record<string, unknown>, eventType: st
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// Nigeria is UTC+1 year-round (WAT, no DST).
-function getNigerianDateParts(): { year: string; month: string; day: string } {
-  const t = new Date(Date.now() + 60 * 60 * 1000)
-  const year  = t.getUTCFullYear().toString()
-  const month = `${year}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`
-  const day   = `${month}-${String(t.getUTCDate()).padStart(2, '0')}`
-  return { year, month, day }
+/** The queue entry this transfer belongs to, ignoring events from older attempts. */
+async function currentPayout(reference: string): Promise<string | null> {
+  const refId = reference.replace(/^withdraw-/, '').replace(/-\d+$/, '')
+  const entry = (await adminDb.collection('payQueue').doc(refId).get()).data()
+  return entry?.transferRef === reference ? refId : null
 }

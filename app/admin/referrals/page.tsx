@@ -270,7 +270,7 @@ export default function AdminReferralsPage() {
                         }}
                         labelStyle={{ color: 'hsl(var(--foreground))' }}
                         itemStyle={{ color: 'hsl(var(--primary))' }}
-                        formatter={(val: number | undefined) => [`${val ?? 0} signup${(val ?? 0) !== 1 ? 's' : ''}`, '' as const]}
+                        formatter={(val) => [`${val ?? 0} signup${(val ?? 0) !== 1 ? 's' : ''}`, '' as const]}
                       />
                       <Bar dataKey="signups" radius={[4, 4, 0, 0]}>
                         {chartData.map((entry, i) => (
@@ -326,7 +326,7 @@ export default function AdminReferralsPage() {
                         }}
                         labelStyle={{ color: 'hsl(var(--foreground))' }}
                         itemStyle={{ color: 'hsl(var(--primary))' }}
-                        formatter={(val: number | undefined) => [`${val ?? 0} total`, '' as const]}
+                        formatter={(val) => [`${val ?? 0} total`, '' as const]}
                       />
                       <Area
                         type="monotone" dataKey="total"

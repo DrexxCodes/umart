@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Loader2, Mail, Phone, Calendar, Shield, Ban } from 'lucide-react'
 import { BuyerNav } from '@/components/nav/buyer-nav'
-import { UserAvatar } from '@/components/user-avatar'
+import { ProfilePhoto } from '@/components/profile-photo'
 
 interface UserData {
   uid: string
@@ -151,8 +151,8 @@ export function ProfileClient() {
     <div className="min-h-screen bg-background">
       <BuyerNav />
       <div className="mx-auto max-w-xl space-y-4 px-4 py-6">
-        <Card className="items-center gap-2 p-6 text-center">
-          <UserAvatar seed={auth.currentUser?.uid ?? userData.username} className="h-24 w-24" />
+        <Card className="flex flex-col items-center gap-2 p-6 text-center">
+          <ProfilePhoto uid={auth.currentUser?.uid ?? userData.username} canUpload={roles.isCreator} />
           <h1 className="text-2xl font-bold break-words">{userData.fullname}</h1>
           <p className="text-sm text-muted-foreground">@{userData.username}</p>
         </Card>

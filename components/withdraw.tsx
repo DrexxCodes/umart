@@ -96,11 +96,12 @@ export function Withdraw({
     setBankSearch(''); setAccountName(''); setResolveError('')
   }
 
-  const canWithdraw = valueReceived && !initialWithdrawn
+  const [blockedReason, setBlockedReason] = useState('')
+  const canWithdraw = valueReceived && !initialWithdrawn && !blockedReason
 
   // Load payQueue status on mount
   const checkQueue = useCallback(async () => {
-    if (!canWithdraw && !initialWithdrawn) return
+    if (!valueReceived && !initialWithdrawn) return
     try {
       setQueueLoading(true)
       const user = auth.currentUser
@@ -111,10 +112,11 @@ export function Withdraw({
       })
       const result = await res.json()
       if (result.success && result.data) setQueueEntry(result.data)
+      if (result.success) setBlockedReason(result.reason ?? '')
     } catch { /* silent */ } finally {
       setQueueLoading(false)
     }
-  }, [refId, canWithdraw, initialWithdrawn])
+  }, [refId, valueReceived, initialWithdrawn])
 
   useEffect(() => { checkQueue() }, [checkQueue])
 
@@ -239,6 +241,7 @@ export function Withdraw({
       )
     }
     return (
+      <div className="flex flex-col items-end gap-1">
       <Button
         variant={canWithdraw ? 'default' : 'outline'}
         size="sm"
@@ -253,6 +256,10 @@ export function Withdraw({
         <Banknote className="w-3.5 h-3.5 mr-1.5" />
         {initialWithdrawn ? 'Withdrawn' : !valueReceived ? 'Awaiting Confirmation' : 'Withdraw'}
       </Button>
+      {blockedReason && valueReceived && !initialWithdrawn && (
+        <p className="max-w-[16rem] text-right text-xs text-muted-foreground">{blockedReason}</p>
+      )}
+      </div>
     )
   }
 

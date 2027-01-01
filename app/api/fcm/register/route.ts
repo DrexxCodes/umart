@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { joinTopic, leaveTopics } from '@/lib/push-topics'
 
 async function getUid(req: NextRequest): Promise<string | null> {
   const h = req.headers.get('authorization')
@@ -39,6 +40,14 @@ export async function POST(req: NextRequest) {
     fcmTokens: FieldValue.arrayUnion(token),
   })
 
+  // Put the device in the right broadcast group. The query above usually has the role already.
+  try {
+    const me = holders.docs.find((d) => d.id === uid) ?? (await adminDb.collection('users').doc(uid).get())
+    await joinTopic([token], me.data()?.roles?.isCreator === true)
+  } catch (err) {
+    console.error('[fcm/register] topic', err)
+  }
+
   return NextResponse.json({ success: true })
 }
 
@@ -52,6 +61,7 @@ export async function DELETE(req: NextRequest) {
   await adminDb.collection('users').doc(uid).update({
     fcmTokens: FieldValue.arrayRemove(token),
   })
+  await leaveTopics([token]).catch((err) => console.error('[fcm/register] topic', err))
 
   return NextResponse.json({ success: true })
 }

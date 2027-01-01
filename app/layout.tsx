@@ -1,3 +1,4 @@
+import { AppFeel } from '@/components/app-feel'
 import React from "react"
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
@@ -65,6 +66,7 @@ export default function RootLayout({
         {/* Registers firebase-messaging-sw.js */}
         <ServiceWorkerRegistrar />
         {/* Mounted globally so every signed-in device has a push token */}
+        <AppFeel />
         <FcmPermissionPrompt />
         <IosInstallPrompt />
         <MobileGestures />

@@ -152,6 +152,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, message: `Payment ban status set to ${value}` }, { status: 200 })
       }
 
+      case 'flag_status':
+      case 'payout_disabled_status': {
+        if (typeof value !== 'boolean') {
+          return NextResponse.json({ success: false, message: 'value must be a boolean' }, { status: 400 })
+        }
+        const field = action === 'flag_status' ? 'restrictions.isFlagged' : 'restrictions.isPayoutDisabled'
+        await userRef.update({ [field]: value, updatedAt: FieldValue.serverTimestamp() })
+        return NextResponse.json({ success: true }, { status: 200 })
+      }
+
       // ── Delete user ────────────────────────────────────────────────────
       case 'delete_user': {
         await userRef.delete()

@@ -25,6 +25,8 @@ export interface UserData {
     isBanned:        boolean
     isCreatorBanned: boolean
     isPaymentBanned: boolean
+    isFlagged?: boolean
+    isPayoutDisabled?: boolean
   }
 }
 
@@ -41,7 +43,7 @@ type ActionKey =
   | 'user_status'
   | 'admin_status'
   | 'creator_banned_status'
-  | 'payment_banned_status'
+  | 'payment_banned_status' | 'flag_status' | 'payout_disabled_status'
   | 'delete_user'
   | 'password_reset'
 
@@ -76,6 +78,8 @@ export default function UserCard({ user, active = false, onSelect, onUpdated, on
         if (action === 'user_status')            patches.restrictions = { ...user.restrictions, isBanned:        value! }
         if (action === 'creator_banned_status')  patches.restrictions = { ...user.restrictions, isCreatorBanned: value! }
         if (action === 'payment_banned_status')  patches.restrictions = { ...user.restrictions, isPaymentBanned: value! }
+        if (action === 'flag_status')            patches.restrictions = { ...user.restrictions, isFlagged:        value! }
+        if (action === 'payout_disabled_status') patches.restrictions = { ...user.restrictions, isPayoutDisabled: value! }
         onUpdated(user.uid, patches)
       }
     } catch (err: any) {
@@ -125,6 +129,8 @@ export default function UserCard({ user, active = false, onSelect, onUpdated, on
               {user.restrictions.isBanned       && <Badge color="red"    label="Banned"          />}
               {user.restrictions.isCreatorBanned && <Badge color="orange" label="Creator Banned"  />}
               {user.restrictions.isPaymentBanned && <Badge color="yellow" label="Pay Banned"      />}
+              {user.restrictions.isFlagged && <Badge color="red" label="Flagged" />}
+              {user.restrictions.isPayoutDisabled && <Badge color="yellow" label="Payouts off" />}
             </div>
           </div>
         </div>
@@ -193,6 +199,20 @@ export default function UserCard({ user, active = false, onSelect, onUpdated, on
                   active={user.restrictions.isPaymentBanned}
                   loading={isPending('payment_banned_status')}
                   onToggle={(v) => callAction('payment_banned_status', v)}
+                  danger
+                />
+                <ToggleRow
+                  label="Flag account" icon={<AlertTriangle size={14} />}
+                  active={!!user.restrictions.isFlagged}
+                  loading={isPending('flag_status')}
+                  onToggle={(v) => callAction('flag_status', v)}
+                  danger
+                />
+                <ToggleRow
+                  label="Disable payouts" icon={<Ban size={14} />}
+                  active={!!user.restrictions.isPayoutDisabled}
+                  loading={isPending('payout_disabled_status')}
+                  onToggle={(v) => callAction('payout_disabled_status', v)}
                   danger
                 />
               </div>

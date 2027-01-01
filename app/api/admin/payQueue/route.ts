@@ -1,6 +1,8 @@
 // app/api/admin/payQueue/route.ts
 
 import { verifySession } from '@/lib/session'
+import { completePayout, failPayout, readSettings, sellerBlock, settingsRef } from '@/lib/payouts'
+import { getTransferStatus } from '@/lib/paystack'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
@@ -36,14 +38,6 @@ function serialise(val: unknown): unknown {
     )
   }
   return val
-}
-
-function getNigerianDateParts() {
-  const t     = new Date(Date.now() + 60 * 60 * 1000)
-  const year  = t.getUTCFullYear().toString()
-  const month = `${year}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`
-  const day   = `${month}-${String(t.getUTCDate()).padStart(2, '0')}`
-  return { year, month, day }
 }
 
 // ── GET — paginated list + total page count ────────────────────────────────────
@@ -187,6 +181,22 @@ export async function PATCH(request: NextRequest) {
     )
   }
 
+  // If Paystack may be holding a transfer, only its answer can close the request by hand
+  if (current.transferRef && action !== 'processing') {
+    let transfer: string | null
+    try { transfer = await getTransferStatus(current.transferRef) } catch {
+      return NextResponse.json({ error: 'Could not check Paystack. Try again' }, { status: 502 })
+    }
+    const ok = action === 'completed' ? transfer === 'success' : transfer === null || transfer === 'failed' || transfer === 'reversed'
+    if (!ok) return NextResponse.json({ error: `Paystack transfer is "${transfer ?? 'not found'}", so this can't be marked ${action}` }, { status: 409 })
+  }
+
+  if (action === 'processing') {
+    const [seller, config] = await adminDb.getAll(adminDb.collection('users').doc(current.sellerId), settingsRef())
+    const blocked = sellerBlock(seller.data(), readSettings(config.data()))
+    if (blocked) return NextResponse.json({ error: `Payout blocked: ${blocked}` }, { status: 409 })
+  }
+
   // ── processing ────────────────────────────────────────────────────────────
   if (action === 'processing') {
     await payQueueRef.update({
@@ -200,60 +210,8 @@ export async function PATCH(request: NextRequest) {
   }
 
   // ── failed ────────────────────────────────────────────────────────────────
-  if (action === 'failed') {
-    await payQueueRef.update({
-      status:         'failed',
-      failedAt:       FieldValue.serverTimestamp(),
-      failureReason:  failureReason!.toString().trim(),
-      resolvedByUid:  admin.uid,
-      resolvedByName: admin.name,
-      updatedAt:      FieldValue.serverTimestamp(),
-    })
-    return NextResponse.json({ success: true, action })
-  }
-
-  // ── completed — atomic batch: payQueue + references.withdrawn + stats ────
-  if (action === 'completed') {
-    const { payoutAmount = 0, sellerId } = current
-    const { year: y, month: m, day: d } = getNigerianDateParts()
-
-    const batch = adminDb.batch()
-
-    batch.update(payQueueRef, {
-      status:         'completed',
-      completedAt:    FieldValue.serverTimestamp(),
-      resolvedByUid:  admin.uid,
-      resolvedByName: admin.name,
-      updatedAt:      FieldValue.serverTimestamp(),
-    })
-
-    // Mark reference as withdrawn
-    batch.update(adminDb.collection('references').doc(refId), {
-      withdrawn:  true,
-      updatedAt:  FieldValue.serverTimestamp(),
-    })
-
-    // Seller withdrawal stats
-    if (sellerId && payoutAmount > 0) {
-      batch.set(adminDb.collection('users').doc(sellerId), {
-        totalWithdrawn:      FieldValue.increment(payoutAmount),
-        totalWithdrawnCount: FieldValue.increment(1),
-      }, { merge: true })
-    }
-
-    // Time-series analytics
-    const wp = {
-      totalWithdrawn: FieldValue.increment(payoutAmount),
-      updatedAt:      FieldValue.serverTimestamp(),
-    }
-    batch.set(adminDb.collection('admin').doc('analytics').collection('daily').doc(d),   wp, { merge: true })
-    batch.set(adminDb.collection('admin').doc('analytics').collection('monthly').doc(m), wp, { merge: true })
-    batch.set(adminDb.collection('admin').doc('analytics').collection('yearly').doc(y),  wp, { merge: true })
-
-    await batch.commit()
-    console.log(`[payqueue PATCH] completed — refId: ${refId}, ₦${payoutAmount}, by: ${admin.uid}`)
-    return NextResponse.json({ success: true, action })
-  }
-
-  return NextResponse.json({ error: 'Unhandled action' }, { status: 400 })
+  const by = { resolvedByUid: admin.uid, resolvedByName: admin.name }
+  if (action === 'failed') await failPayout(refId, failureReason!.toString().trim(), by)
+  else await completePayout(refId, by)
+  return NextResponse.json({ success: true, action })
 }
